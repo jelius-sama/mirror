@@ -38,7 +38,7 @@ git -C "${TMP_DIR}/${REPO_NAME}.git" push --prune "${DST_URL}" \
 if [ "${SYNC_DESCRIPTION:-true}" = "true" ]; then
   DESC=$(curl -fsSL "https://git.jelius.dev/api/v1/repos/${GH_OWNER}/${REPO_NAME}" \
   | jq -r '("[MIRROR] " + (.description // "")) | .[0:350]')
-  PAYLOAD=$(jq -n --arg d "$DESC" '{description: $d}')
+  PAYLOAD=$(jq -n --arg d "$DESC" --arg h "$SRC_URL" '{description: $d, homepage: $h}')
   curl -fsSL -X PATCH \
     -H "Authorization: Bearer ${GH_PAT}" \
     -H "Accept: application/vnd.github+json" \
