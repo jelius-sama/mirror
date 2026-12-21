@@ -1,0 +1,133 @@
+﻿2026-12-21T09:41:17.0277614Z Current runner version: '2.338.2'
+2026-12-21T09:41:17.0295232Z ##[group]Runner Image Provisioner
+2026-12-21T09:41:17.0295868Z Hosted Compute Agent
+2026-12-21T09:41:17.0296284Z Version: 20261207.648
+2026-12-21T09:41:17.0296785Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-21T09:41:17.0297327Z Build Date: 2026-12-07T12:11:09Z
+2026-12-21T09:41:17.0297819Z Worker ID: {2f99f926-1e4b-4d98-9263-6bbcf1f541f6}
+2026-12-21T09:41:17.0298339Z Region: us-east-1
+2026-12-21T09:41:17.0298733Z Cloud: AWS
+2026-12-21T09:41:17.0299126Z ##[endgroup]
+2026-12-21T09:41:17.0300218Z ##[group]Operating System
+2026-12-21T09:41:17.0300853Z Ubuntu
+2026-12-21T09:41:17.0301264Z 26.04.1
+2026-12-21T09:41:17.0301632Z LTS
+2026-12-21T09:41:17.0302040Z ##[endgroup]
+2026-12-21T09:41:17.0302434Z ##[group]Runner Image
+2026-12-21T09:41:17.0302881Z Image: ubuntu-26.04
+2026-12-21T09:41:17.0303297Z Version: 20261214.36.1
+2026-12-21T09:41:17.0304252Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-21T09:41:17.0305339Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-21T09:41:17.0306014Z ##[endgroup]
+2026-12-21T09:41:17.0306887Z ##[group]GITHUB_TOKEN Permissions
+2026-12-21T09:41:17.0308587Z Actions: read
+2026-12-21T09:41:17.0308998Z Contents: write
+2026-12-21T09:41:17.0309394Z Metadata: read
+2026-12-21T09:41:17.0309814Z ##[endgroup]
+2026-12-21T09:41:17.0312534Z Secret source: Actions
+2026-12-21T09:41:17.0313462Z Cache mode: write
+2026-12-21T09:41:17.0314115Z Prepare workflow directory
+2026-12-21T09:41:17.0539355Z Prepare all required actions
+2026-12-21T09:41:17.0589655Z Getting action download info
+2026-12-21T09:41:17.2799328Z Download action repository 'actions/checkout@v5' (SHA:fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09)
+2026-12-21T09:41:18.6999178Z Complete job name: mirror
+2026-12-21T09:41:18.7727724Z ##[group]Run actions/checkout@v5
+2026-12-21T09:41:18.7728873Z with:
+2026-12-21T09:41:18.7729606Z   fetch-depth: 1
+2026-12-21T09:41:18.7730442Z   repository: jelius-sama/mirror
+2026-12-21T09:41:18.7737060Z   token: ***
+2026-12-21T09:41:18.7737857Z   ssh-strict: true
+2026-12-21T09:41:18.7738650Z   ssh-user: git
+2026-12-21T09:41:18.7739474Z   persist-credentials: true
+2026-12-21T09:41:18.7740367Z   clean: true
+2026-12-21T09:41:18.7741346Z   sparse-checkout-cone-mode: true
+2026-12-21T09:41:18.7742297Z   fetch-tags: false
+2026-12-21T09:41:18.7743092Z   show-progress: true
+2026-12-21T09:41:18.7743907Z   lfs: false
+2026-12-21T09:41:18.7744680Z   submodules: false
+2026-12-21T09:41:18.7745499Z   set-safe-directory: true
+2026-12-21T09:41:18.7746401Z   allow-unsafe-pr-checkout: false
+2026-12-21T09:41:18.7747570Z ##[endgroup]
+2026-12-21T09:41:18.8543882Z Syncing repository: jelius-sama/mirror
+2026-12-21T09:41:18.8547288Z ##[group]Getting Git version info
+2026-12-21T09:41:18.8549150Z Working directory is '/home/runner/work/mirror/mirror'
+2026-12-21T09:41:18.8551927Z [command]/usr/bin/git version
+2026-12-21T09:41:18.8553320Z git version 2.56.1
+2026-12-21T09:41:18.8557499Z ##[endgroup]
+2026-12-21T09:41:18.8565678Z Temporarily overriding HOME='/home/runner/work/_temp/1c3e1e58-d1cf-4287-938c-e4e6f0dcc930' before making global git config changes
+2026-12-21T09:41:18.8569008Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-21T09:41:18.8571940Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/mirror/mirror
+2026-12-21T09:41:18.8637033Z Deleting the contents of '/home/runner/work/mirror/mirror'
+2026-12-21T09:41:18.8639897Z ##[group]Initializing the repository
+2026-12-21T09:41:18.8643013Z [command]/usr/bin/git init /home/runner/work/mirror/mirror
+2026-12-21T09:41:18.9511178Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-21T09:41:18.9513325Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-21T09:41:18.9515171Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-21T09:41:18.9516627Z hint: call:
+2026-12-21T09:41:18.9517587Z hint:
+2026-12-21T09:41:18.9518550Z hint: 	git config --global init.defaultBranch <name>
+2026-12-21T09:41:18.9519596Z hint:
+2026-12-21T09:41:18.9520870Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-21T09:41:18.9522532Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-21T09:41:18.9523804Z hint:
+2026-12-21T09:41:18.9524564Z hint: 	git branch -m <name>
+2026-12-21T09:41:18.9525493Z hint:
+2026-12-21T09:41:18.9526576Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-21T09:41:18.9530214Z Initialized empty Git repository in /home/runner/work/mirror/mirror/.git/
+2026-12-21T09:41:18.9537579Z [command]/usr/bin/git remote add origin https://github.com/jelius-sama/mirror
+2026-12-21T09:41:18.9603729Z ##[endgroup]
+2026-12-21T09:41:18.9605275Z ##[group]Disabling automatic garbage collection
+2026-12-21T09:41:18.9606612Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-21T09:41:18.9627183Z ##[endgroup]
+2026-12-21T09:41:18.9628482Z ##[group]Setting up auth
+2026-12-21T09:41:18.9630199Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-21T09:41:18.9652302Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-21T09:41:19.2877830Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-21T09:41:19.2900623Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-21T09:41:19.3075714Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-21T09:41:19.3098240Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-21T09:41:19.3272089Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-21T09:41:19.3296647Z ##[endgroup]
+2026-12-21T09:41:19.3298476Z ##[group]Fetching the repository
+2026-12-21T09:41:19.3304668Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +edfa13ee16c5bf8ad2a126fa183ea53f2c351128:refs/remotes/origin/main
+2026-12-21T09:41:19.6232051Z From https://github.com/jelius-sama/mirror
+2026-12-21T09:41:19.6232862Z  * [new ref]         edfa13ee16c5bf8ad2a126fa183ea53f2c351128 -> origin/main
+2026-12-21T09:41:19.6241750Z ##[endgroup]
+2026-12-21T09:41:19.6242397Z ##[group]Determining the checkout info
+2026-12-21T09:41:19.6242926Z ##[endgroup]
+2026-12-21T09:41:19.6244740Z [command]/usr/bin/git sparse-checkout disable
+2026-12-21T09:41:19.6293103Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-21T09:41:19.6312254Z ##[group]Checking out the ref
+2026-12-21T09:41:19.6315605Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-21T09:41:19.6375811Z Switched to a new branch 'main'
+2026-12-21T09:41:19.6382448Z branch 'main' set up to track 'origin/main'.
+2026-12-21T09:41:19.6386008Z ##[endgroup]
+2026-12-21T09:41:19.6424159Z [command]/usr/bin/git log -1 --format=%H
+2026-12-21T09:41:19.6440087Z edfa13ee16c5bf8ad2a126fa183ea53f2c351128
+2026-12-21T09:41:19.6611843Z ##[group]Run bash ./mirror.sh
+2026-12-21T09:41:19.6612278Z [36;1mbash ./mirror.sh[0m
+2026-12-21T09:41:19.9475877Z shell: /usr/bin/bash -e {0}
+2026-12-21T09:41:19.9476290Z env:
+2026-12-21T09:41:19.9477106Z   GH_PAT: ***
+2026-12-21T09:41:19.9477407Z   SYNC_DESCRIPTION: true
+2026-12-21T09:41:19.9477707Z ##[endgroup]
+2026-12-21T09:41:19.9559982Z ==> Running mirrors/jellium.sh
+2026-12-21T09:41:20.2661646Z Cloning into bare repository '/tmp/tmp.ml9n9B2v6P/jellium.git'...
+2026-12-21T09:41:23.1411725Z Everything up-to-date
+2026-12-21T09:41:23.8297137Z Description synced!
+2026-12-21T09:41:23.8313478Z ==> Finished mirrors/jellium.sh
+2026-12-21T09:41:23.8418033Z Post job cleanup.
+2026-12-21T09:41:23.9054199Z [command]/usr/bin/git version
+2026-12-21T09:41:23.9087516Z git version 2.56.1
+2026-12-21T09:41:23.9116695Z Temporarily overriding HOME='/home/runner/work/_temp/688c610e-873a-4129-9284-e7a68bfb46bc' before making global git config changes
+2026-12-21T09:41:23.9117385Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-21T09:41:23.9121092Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/mirror/mirror
+2026-12-21T09:41:23.9151934Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-21T09:41:23.9187692Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-21T09:41:23.9373245Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-21T09:41:23.9389061Z http.https://github.com/.extraheader
+2026-12-21T09:41:23.9396679Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-21T09:41:23.9426879Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-21T09:41:23.9618922Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-21T09:41:23.9642584Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-21T09:41:23.9943308Z Cleaning up orphan processes
