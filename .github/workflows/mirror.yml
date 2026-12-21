@@ -23,6 +23,7 @@ jobs:
 
       - name: Build mirror
         run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev
           mkdir -p ./build ./bin
           gcc -Wall -Wextra -O2 -o ./build/mirror mirror.c -lcurl
           ln -sf "$(pwd)/build/mirror" "$(pwd)/bin/github"
