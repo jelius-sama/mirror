@@ -1,0 +1,18 @@
+name: Mirror Repositories
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout mirror scripts
+        uses: actions/checkout@v4
+
+      - name: Run all mirror scripts
+        env:
+          GH_PAT: ${{ secrets.MIRROR_PAT }}
+        run: bash ./mirror.sh
