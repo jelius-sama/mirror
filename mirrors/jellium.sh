@@ -34,3 +34,16 @@ git clone --bare "${SRC_URL}" "${TMP_DIR}/${REPO_NAME}.git"
 git -C "${TMP_DIR}/${REPO_NAME}.git" push --prune "${DST_URL}" \
   "+refs/heads/*:refs/heads/*" \
   "+refs/tags/*:refs/tags/*"
+
+if [ "${SYNC_DESCRIPTION:-true}" = "true" ]; then
+  DESC=$(curl -fsSL "https://git.jelius.dev/api/v1/repos/${GH_OWNER}/${REPO_NAME}" \
+  | jq -r '("[MIRROR] " + (.description // "")) | .[0:350]')
+  PAYLOAD=$(jq -n --arg d "$DESC" '{description: $d}')
+  curl -fsSL -X PATCH \
+    -H "Authorization: Bearer ${GH_PAT}" \
+    -H "Accept: application/vnd.github+json" \
+    -H "Content-Type: application/json" \
+    "https://api.github.com/repos/${GH_OWNER}/${REPO_NAME}" \
+    -d "$PAYLOAD" > /dev/null
+  echo "Description synced!"
+fi

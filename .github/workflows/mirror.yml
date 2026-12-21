@@ -24,6 +24,7 @@ jobs:
       - name: Run all mirror scripts
         env:
           GH_PAT: ${{ secrets.MIRROR_PAT }}
+          SYNC_DESCRIPTION: ${{ vars.SYNC_DESCRIPTION || 'true' }}
         run: bash ./mirror.sh
 
   save-logs:
