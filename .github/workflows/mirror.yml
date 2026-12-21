@@ -43,7 +43,7 @@ jobs:
             --jq '.jobs[] | select(.name == "mirror") | .id')
           STAMP=$(date -u +%Y-%m-%dT%H-%M-%SZ)
           mkdir -p logs
-          gh api "repos/${GITHUB_REPOSITORY}/actions/jobs/${JOB_ID}/logs" > "logs/${STAMP}.log"
+          gh api --allow-escape-sequences "repos/${GITHUB_REPOSITORY}/actions/jobs/${JOB_ID}/logs" > "logs/${STAMP}.log"
           echo "STAMP=${STAMP}" >> "$GITHUB_ENV"
 
       - name: Commit and push log
