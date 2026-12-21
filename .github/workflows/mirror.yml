@@ -49,21 +49,38 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          JOB_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs" \
+          JOB_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?filter=latest" \
             --jq '.jobs[] | select(.name == "mirror") | .id')
+          case "${JOB_ID}" in
+            ""|*[!0-9]*)
+              echo "::error::Invalid or missing job ID for 'mirror': ${JOB_ID}"
+              exit 1
+              ;;
+          esac
           STAMP=$(date -u +%Y-%m-%dT%H-%M-%SZ)
+          TMP_LOG=$(mktemp)
+          trap 'rm -f "${TMP_LOG}"' EXIT
+          gh api --allow-escape-sequences "repos/${GITHUB_REPOSITORY}/actions/jobs/${JOB_ID}/logs" > "${TMP_LOG}"
+          KEEP_LOGS=7
           mkdir -p logs
-          gh api --allow-escape-sequences "repos/${GITHUB_REPOSITORY}/actions/jobs/${JOB_ID}/logs" > "logs/${STAMP}.log"
+          install -m 644 "${TMP_LOG}" "logs/${STAMP}.log"
+          shopt -s nullglob
+          old_logs=(logs/*.log)
+          shopt -u nullglob
+          rm_count=$(( ${#old_logs[@]} - KEEP_LOGS ))
+          if [ "${rm_count}" -gt 0 ]; then
+            rm -f -- "${old_logs[@]:0:${rm_count}}"
+          fi
           echo "STAMP=${STAMP}" >> "$GITHUB_ENV"
 
       - name: Commit and push log
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add logs
+          git add -A logs
           if git diff --cached --quiet; then
-            echo "No new log to commit"
+            echo "No log changes to commit"
             exit 0
           fi
-          git commit -m "Add mirror log ${STAMP}"
+          git commit -m "Update mirror log ${STAMP}"
           git push origin HEAD:main

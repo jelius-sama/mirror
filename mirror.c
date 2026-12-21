@@ -33,6 +33,7 @@ extern char **environ;
 #define EXIT_TEMPFAIL 75 /* EX_TEMPFAIL: caller (bash) may retry */
 #define ERR_OOM (-2)
 #define MAX_ERR_BODY 2048
+#define MAX_REPO_OUT_BYTES 1024
 
 /* ------------------------------------------------------------------------- */
 /* Usage & small helpers                                                     */
@@ -246,6 +247,32 @@ static int sb_append_char(StrBuf *sb, char c) {
 /* ------------------------------------------------------------------------- */
 /* Bash associative-array output & stdin parsing                             */
 /* ------------------------------------------------------------------------- */
+
+static int add_capped(size_t *total, size_t n, size_t limit) {
+    if (n > limit - *total)
+        return -1;
+    *total += n;
+    return 0;
+}
+
+static int bash_val_len_capped(const char *val, size_t *total, size_t limit) {
+    for (const unsigned char *p = (const unsigned char *)val; *p; p++) {
+        size_t n = (*p == '\\' || *p == '"' || *p == '$' || *p == '`') ? 2 : 1;
+        if (add_capped(total, n, limit) != 0)
+            return -1;
+    }
+    return 0;
+}
+
+static int bash_kv_len_capped(const char *key, const char *val, size_t *total,
+                              size_t limit) {
+    /* "[key]=\"<escaped val>\"\n" adds 6 literal wrapper bytes. */
+    if (add_capped(total, 6, limit) != 0 ||
+        add_capped(total, strlen(key), limit) != 0) {
+        return -1;
+    }
+    return bash_val_len_capped(val, total, limit);
+}
 
 static void print_bash_kv(const char *key, const char *val) {
     printf("[%s]=\"", key);
@@ -1226,14 +1253,34 @@ static int cmd_github_repo(int argc, char **argv) {
         return 1;
     }
 
+    const char *dest_prefix = "https://github.com/";
+    const char *dest_suffix = ".git";
+
+    /* Peek at exact escaped output size before allocating or printing. */
+    size_t out_bytes = 0;
+    if (bash_kv_len_capped("user", user, &out_bytes, MAX_REPO_OUT_BYTES) != 0 ||
+        bash_kv_len_capped("repository", repo, &out_bytes,
+                           MAX_REPO_OUT_BYTES) != 0 ||
+        add_capped(&out_bytes, 6 + strlen("destination") + 1,
+                   MAX_REPO_OUT_BYTES) != 0 ||
+        bash_val_len_capped(dest_prefix, &out_bytes, MAX_REPO_OUT_BYTES) != 0 ||
+        bash_val_len_capped(user, &out_bytes, MAX_REPO_OUT_BYTES) != 0 ||
+        bash_val_len_capped(repo, &out_bytes, MAX_REPO_OUT_BYTES) != 0 ||
+        bash_val_len_capped(dest_suffix, &out_bytes, MAX_REPO_OUT_BYTES) != 0) {
+        fprintf(stderr, "github repo output exceeds %zu bytes\n",
+                (size_t)MAX_REPO_OUT_BYTES);
+        free_parsed_url(&parsed);
+        return 1;
+    }
+
     /* Emit token-free destination URL; push repo injects GH_PAT via git env
      * config. */
     StrBuf dest;
     sb_init(&dest);
-    if (sb_append_cstr(&dest, "https://github.com/") != 0 ||
+    if (sb_append_cstr(&dest, dest_prefix) != 0 ||
         sb_append_cstr(&dest, user) != 0 || sb_append_cstr(&dest, "/") != 0 ||
         sb_append_cstr(&dest, repo) != 0 ||
-        sb_append_cstr(&dest, ".git") != 0) {
+        sb_append_cstr(&dest, dest_suffix) != 0) {
         sb_free(&dest);
         free_parsed_url(&parsed);
         return 1;
