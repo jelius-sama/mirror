@@ -21,11 +21,19 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Build mirror
+        run: |
+          mkdir -p ./build ./bin
+          gcc -Wall -Wextra -O2 -o ./build/mirror mirror.c -lcurl
+          ln -sf "$(pwd)/build/mirror" "$(pwd)/bin/github"
+          ln -sf "$(pwd)/build/mirror" "$(pwd)/bin/push"
+          ln -sf "$(pwd)/build/mirror" "$(pwd)/bin/mirror"
+          echo "$(pwd)/bin" >> "$GITHUB_PATH"
+
       - name: Run all mirror scripts
         env:
           GH_PAT: ${{ secrets.MIRROR_PAT }}
-          SYNC_DESCRIPTION: ${{ vars.SYNC_DESCRIPTION || 'true' }}
-        run: bash ./mirror.sh
+        run: mirror
 
   save-logs:
     needs: mirror
