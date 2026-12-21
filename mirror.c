@@ -1,7 +1,7 @@
 // Build:
 //   gcc -Wall -Wextra -O2 -o ./build/mirror mirror.c -lcurl
 //
-// Symlinks (note: target comes first, link name second):
+// Symlinks (target first, link name second):
 //   mkdir -p ./bin ./build
 //   ln -sf "$(pwd)/build/mirror" "$(pwd)/bin/github"
 //   ln -sf "$(pwd)/build/mirror" "$(pwd)/bin/push"
@@ -14,6 +14,7 @@
 #include <errno.h>
 #include <ftw.h>
 #include <glob.h>
+#include <limits.h>
 #include <spawn.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -29,6 +30,9 @@ extern char **environ;
 
 #define MAX_DESC_CHARS 350
 #define MIRROR_PREFIX "[MIRROR] "
+#define EXIT_TEMPFAIL 75 /* EX_TEMPFAIL: caller (bash) may retry */
+#define ERR_OOM (-2)
+#define MAX_ERR_BODY 2048
 
 /* ------------------------------------------------------------------------- */
 /* Usage & small helpers                                                     */
@@ -45,9 +49,22 @@ static void usage(void) {
         "  push metadata --source <source_url> --platform "
         "<forgejo|gitea|github|git> [--user USER] [--repo REPO]\n"
         "\n"
+        "exit codes:\n"
+        "  0   success\n"
+        "  1   permanent error\n"
+        "  75  transient network/API error (safe to retry from bash)\n"
+        "\n"
         "note: github create, push repo, and push metadata also accept\n"
         "      [user]=\"...\", [repository]=\"...\", [destination]=\"...\" "
         "lines on stdin.\n");
+}
+
+static void secure_zero(void *ptr, size_t n) {
+    if (!ptr || n == 0)
+        return;
+    volatile unsigned char *p = (volatile unsigned char *)ptr;
+    while (n--)
+        *p++ = 0;
 }
 
 static const char *prog_basename(const char *path) {
@@ -90,6 +107,68 @@ static bool is_valid_segment(const char *s) {
     return true;
 }
 
+static char *xstrdup(const char *s) {
+    char *p = strdup(s);
+    if (!p)
+        fprintf(stderr, "Out of memory\n");
+    return p;
+}
+
+static char *xstrndup(const char *s, size_t n) {
+    char *p = strndup(s, n);
+    if (!p)
+        fprintf(stderr, "Out of memory\n");
+    return p;
+}
+
+static char *make_kv_str(const char *prefix, const char *val) {
+    size_t plen = strlen(prefix);
+    size_t vlen = strlen(val);
+    if (plen > SIZE_MAX - vlen - 1) {
+        fprintf(stderr, "Out of memory\n");
+        return NULL;
+    }
+    char *s = malloc(plen + vlen + 1);
+    if (!s) {
+        fprintf(stderr, "Out of memory\n");
+        return NULL;
+    }
+    memcpy(s, prefix, plen);
+    memcpy(s + plen, val, vlen);
+    s[plen + vlen] = '\0';
+    return s;
+}
+
+static char *base64_encode(const unsigned char *in, size_t len) {
+    static const char tbl[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    if (len > (SIZE_MAX - 1) / 4 * 3) {
+        fprintf(stderr, "Out of memory\n");
+        return NULL;
+    }
+    size_t out_len = ((len + 2) / 3) * 4;
+    char *out = malloc(out_len + 1);
+    if (!out) {
+        fprintf(stderr, "Out of memory\n");
+        return NULL;
+    }
+
+    size_t j = 0;
+    for (size_t i = 0; i < len; i += 3) {
+        uint32_t a = in[i];
+        uint32_t b = (i + 1 < len) ? in[i + 1] : 0;
+        uint32_t c = (i + 2 < len) ? in[i + 2] : 0;
+        uint32_t triple = (a << 16) | (b << 8) | c;
+
+        out[j++] = tbl[(triple >> 18) & 0x3F];
+        out[j++] = tbl[(triple >> 12) & 0x3F];
+        out[j++] = (i + 1 < len) ? tbl[(triple >> 6) & 0x3F] : '=';
+        out[j++] = (i + 2 < len) ? tbl[triple & 0x3F] : '=';
+    }
+    out[j] = '\0';
+    return out;
+}
+
 /* ------------------------------------------------------------------------- */
 /* Dynamic string buffer                                                     */
 /* ------------------------------------------------------------------------- */
@@ -113,9 +192,16 @@ static void sb_free(StrBuf *sb) {
     sb->cap = 0;
 }
 
+static void sb_secure_free(StrBuf *sb) {
+    secure_zero(sb->data, sb->len);
+    sb_free(sb);
+}
+
 static int sb_reserve(StrBuf *sb, size_t extra) {
-    if (extra > SIZE_MAX - sb->len - 1)
+    if (extra > SIZE_MAX - sb->len - 1) {
+        fprintf(stderr, "Out of memory\n");
         return -1;
+    }
     size_t needed = sb->len + extra + 1;
     if (needed <= sb->cap)
         return 0;
@@ -130,8 +216,10 @@ static int sb_reserve(StrBuf *sb, size_t extra) {
     }
 
     char *p = realloc(sb->data, new_cap);
-    if (!p)
+    if (!p) {
+        fprintf(stderr, "Out of memory\n");
         return -1;
+    }
     sb->data = p;
     sb->cap = new_cap;
     return 0;
@@ -174,17 +262,21 @@ static int parse_kv_stdin(char **user, char **repo, char **dest) {
     char *line = NULL;
     size_t cap = 0;
 
+    errno = 0;
     while (getline(&line, &cap, stdin) != -1) {
         char *p = line;
         while (*p == ' ' || *p == '\t')
             p++;
-        if (*p != '[')
+        if (*p != '[') {
+            errno = 0;
             continue;
+        }
         p++;
 
         char *close_bracket = strchr(p, ']');
         if (!close_bracket || close_bracket[1] != '=' ||
             close_bracket[2] != '"') {
+            errno = 0;
             continue;
         }
         *close_bracket = '\0';
@@ -218,10 +310,11 @@ static int parse_kv_stdin(char **user, char **repo, char **dest) {
 
         if (!closed) {
             sb_free(&val);
+            errno = 0;
             continue;
         }
 
-        char *v = val.data ? val.data : strdup("");
+        char *v = val.data ? val.data : xstrdup("");
         if (!v) {
             free(line);
             return -1;
@@ -236,6 +329,14 @@ static int parse_kv_stdin(char **user, char **repo, char **dest) {
         } else {
             free(v);
         }
+        errno = 0;
+    }
+
+    if (ferror(stdin)) {
+        fprintf(stderr, "Failed reading stdin: %s\n",
+                errno ? strerror(errno) : "I/O error");
+        free(line);
+        return -1;
     }
 
     free(line);
@@ -345,6 +446,8 @@ static int sb_append_json_string(StrBuf *sb, const char *s) {
     return sb_append_char(sb, '"');
 }
 
+/* Returns 0 on success, -1 on syntax error, ERR_OOM (-2) on allocation failure.
+ */
 static int json_parse_string(const char **pp, StrBuf *out) {
     const char *p = *pp;
     if (*p != '"')
@@ -359,27 +462,27 @@ static int json_parse_string(const char **pp, StrBuf *out) {
             case '\\':
             case '/':
                 if (out && sb_append_char(out, *p) != 0)
-                    return -1;
+                    return ERR_OOM;
                 break;
             case 'b':
                 if (out && sb_append_char(out, '\b') != 0)
-                    return -1;
+                    return ERR_OOM;
                 break;
             case 'f':
                 if (out && sb_append_char(out, '\f') != 0)
-                    return -1;
+                    return ERR_OOM;
                 break;
             case 'n':
                 if (out && sb_append_char(out, '\n') != 0)
-                    return -1;
+                    return ERR_OOM;
                 break;
             case 'r':
                 if (out && sb_append_char(out, '\r') != 0)
-                    return -1;
+                    return ERR_OOM;
                 break;
             case 't':
                 if (out && sb_append_char(out, '\t') != 0)
-                    return -1;
+                    return ERR_OOM;
                 break;
             case 'u': {
                 uint32_t cp = 0;
@@ -400,7 +503,7 @@ static int json_parse_string(const char **pp, StrBuf *out) {
                     cp = 0xFFFD;
                 }
                 if (out && sb_append_utf8(out, cp) != 0)
-                    return -1;
+                    return ERR_OOM;
                 break;
             }
             default:
@@ -408,7 +511,7 @@ static int json_parse_string(const char **pp, StrBuf *out) {
             }
         } else {
             if (out && sb_append_char(out, *p) != 0)
-                return -1;
+                return ERR_OOM;
         }
         p++;
     }
@@ -419,8 +522,12 @@ static int json_parse_string(const char **pp, StrBuf *out) {
     return 0;
 }
 
+static bool is_json_delim(unsigned char c) {
+    return c == '\0' || isspace(c) || c == ',' || c == '}' || c == ']';
+}
+
 /* Extracts a top-level string (or null -> "") field from a JSON object.
- * Returns 1 if found, 0 if absent, -1 on parse/memory error. */
+ * Returns 1 if found, 0 if absent, -1 on parse error, ERR_OOM (-2) on OOM. */
 static int json_get_top_level_string(const char *json, const char *target_key,
                                      char **out) {
     const char *p = json;
@@ -459,9 +566,10 @@ static int json_get_top_level_string(const char *json, const char *target_key,
             if (depth == 1 && expect_key) {
                 StrBuf key;
                 sb_init(&key);
-                if (json_parse_string(&p, &key) != 0) {
+                int prc = json_parse_string(&p, &key);
+                if (prc != 0) {
                     sb_free(&key);
-                    return -1;
+                    return prc;
                 }
                 expect_key = false;
 
@@ -478,23 +586,26 @@ static int json_get_top_level_string(const char *json, const char *target_key,
                     if (*p == '"') {
                         StrBuf val;
                         sb_init(&val);
-                        if (json_parse_string(&p, &val) != 0) {
+                        prc = json_parse_string(&p, &val);
+                        if (prc != 0) {
                             sb_free(&val);
-                            return -1;
+                            return prc;
                         }
-                        *out = val.data ? val.data : strdup("");
-                        return *out ? 1 : -1;
+                        *out = val.data ? val.data : xstrdup("");
+                        return *out ? 1 : ERR_OOM;
                     }
-                    if (strncmp(p, "null", 4) == 0) {
-                        *out = strdup("");
-                        return *out ? 1 : -1;
+                    if (strncmp(p, "null", 4) == 0 &&
+                        is_json_delim((unsigned char)p[4])) {
+                        *out = xstrdup("");
+                        return *out ? 1 : ERR_OOM;
                     }
                     return -1;
                 }
                 sb_free(&key);
             } else {
-                if (json_parse_string(&p, NULL) != 0)
-                    return -1;
+                int prc = json_parse_string(&p, NULL);
+                if (prc != 0)
+                    return prc;
             }
         } else {
             p++;
@@ -520,7 +631,7 @@ static size_t utf8_truncate_len(const char *s, size_t max_chars) {
 }
 
 /* ------------------------------------------------------------------------- */
-/* URL parsing                                                               */
+/* URL parsing & auth stripping                                              */
 /* ------------------------------------------------------------------------- */
 
 typedef struct {
@@ -536,6 +647,8 @@ static void free_parsed_url(ParsedUrl *u) {
     u->origin = u->user = u->repo = NULL;
 }
 
+/* Returns 0 on success, -1 on invalid URL, ERR_OOM (-2) on allocation failure.
+ */
 static int parse_git_url(const char *url, ParsedUrl *out) {
     out->origin = out->user = out->repo = NULL;
     if (!url || !*url)
@@ -551,12 +664,12 @@ static int parse_git_url(const char *url, ParsedUrl *out) {
         return -1;
 
     size_t origin_len = (size_t)(path_start - url);
-    char *origin = strndup(url, origin_len);
-    char *path = strdup(path_start + 1);
+    char *origin = xstrndup(url, origin_len);
+    char *path = origin ? xstrdup(path_start + 1) : NULL;
     if (!origin || !path) {
         free(origin);
         free(path);
-        return -1;
+        return ERR_OOM;
     }
 
     char *qf = strpbrk(path, "?#");
@@ -582,14 +695,21 @@ static int parse_git_url(const char *url, ParsedUrl *out) {
         return -1;
     }
 
-    char *repo = strdup(last_slash + 1);
+    char *repo = xstrdup(last_slash + 1);
     *last_slash = '\0';
 
     char *prev_slash = strrchr(path, '/');
-    char *user = strdup(prev_slash ? prev_slash + 1 : path);
+    char *user = repo ? xstrdup(prev_slash ? prev_slash + 1 : path) : NULL;
     free(path);
 
-    if (!repo || !user || !is_valid_segment(user) || !is_valid_segment(repo)) {
+    if (!repo || !user) {
+        free(origin);
+        free(user);
+        free(repo);
+        return ERR_OOM;
+    }
+
+    if (!is_valid_segment(user) || !is_valid_segment(repo)) {
         free(origin);
         free(user);
         free(repo);
@@ -602,14 +722,170 @@ static int parse_git_url(const char *url, ParsedUrl *out) {
     return 0;
 }
 
+typedef struct {
+    bool is_https;
+    char *clean_url;    /* URL with any userinfo@ stripped (when https) */
+    char *origin_slash; /* lowercased https://host[:port]/ */
+    char *host_lower;   /* lowercased host without port */
+    char *userinfo;     /* optional raw user[:pass] stripped from URL */
+} UrlAuth;
+
+static void free_url_auth(UrlAuth *ua) {
+    free(ua->clean_url);
+    free(ua->origin_slash);
+    free(ua->host_lower);
+    if (ua->userinfo) {
+        secure_zero(ua->userinfo, strlen(ua->userinfo));
+        free(ua->userinfo);
+    }
+    ua->is_https = false;
+    ua->clean_url = ua->origin_slash = ua->host_lower = ua->userinfo = NULL;
+}
+
+static bool is_https_scheme(const char *url, const char *scheme_end) {
+    if ((size_t)(scheme_end - url) != 5)
+        return false;
+    const char expected[] = "https";
+    for (int i = 0; i < 5; i++) {
+        if (tolower((unsigned char)url[i]) != expected[i])
+            return false;
+    }
+    return true;
+}
+
+static int parse_https_auth(const char *url, UrlAuth *out) {
+    memset(out, 0, sizeof(*out));
+    const char *scheme_end = strstr(url, "://");
+    if (!scheme_end || !is_https_scheme(url, scheme_end)) {
+        return 0;
+    }
+
+    const char *auth_start = scheme_end + 3;
+    const char *auth_end = strpbrk(auth_start, "/?#");
+    if (!auth_end)
+        auth_end = url + strlen(url);
+    if (auth_end == auth_start) {
+        fprintf(stderr, "Invalid HTTPS destination URL: missing host\n");
+        return -1;
+    }
+
+    const char *at = NULL;
+    for (const char *p = auth_end; p > auth_start; p--) {
+        if (p[-1] == '@') {
+            at = p - 1;
+            break;
+        }
+    }
+
+    const char *hostport_start = at ? at + 1 : auth_start;
+    if (hostport_start >= auth_end) {
+        fprintf(stderr, "Invalid HTTPS destination URL: missing host\n");
+        return -1;
+    }
+
+    size_t hostport_len = (size_t)(auth_end - hostport_start);
+    const char *host_end = auth_end;
+    if (hostport_start[0] == '[') {
+        const char *rb = memchr(hostport_start, ']', hostport_len);
+        if (!rb) {
+            fprintf(stderr,
+                    "Invalid HTTPS destination URL: unclosed IPv6 literal\n");
+            return -1;
+        }
+        host_end = rb + 1;
+    } else {
+        const char *colon = memchr(hostport_start, ':', hostport_len);
+        if (colon)
+            host_end = colon;
+    }
+
+    out->is_https = true;
+
+    if (at && at > auth_start) {
+        out->userinfo = xstrndup(auth_start, (size_t)(at - auth_start));
+        if (!out->userinfo)
+            goto oom;
+    }
+
+    StrBuf clean;
+    sb_init(&clean);
+    if (sb_append_cstr(&clean, "https://") != 0 ||
+        sb_append_cstr(&clean, hostport_start) != 0) {
+        sb_free(&clean);
+        goto oom;
+    }
+    out->clean_url = clean.data;
+
+    StrBuf origin;
+    sb_init(&origin);
+    if (sb_append_cstr(&origin, "https://") != 0 ||
+        sb_append_mem(&origin, hostport_start, hostport_len) != 0 ||
+        sb_append_char(&origin, '/') != 0) {
+        sb_free(&origin);
+        goto oom;
+    }
+    for (size_t i = 0; i < origin.len; i++) {
+        origin.data[i] = (char)tolower((unsigned char)origin.data[i]);
+    }
+    out->origin_slash = origin.data;
+
+    size_t host_len = (size_t)(host_end - hostport_start);
+    out->host_lower = xstrndup(hostport_start, host_len);
+    if (!out->host_lower)
+        goto oom;
+    for (size_t i = 0; i < host_len; i++) {
+        out->host_lower[i] = (char)tolower((unsigned char)out->host_lower[i]);
+    }
+
+    return 0;
+
+oom:
+    free_url_auth(out);
+    return ERR_OOM;
+}
+
 /* ------------------------------------------------------------------------- */
-/* HTTP client (libcurl)                                                     */
+/* HTTP client (libcurl — single attempt; retries live in bash)              */
 /* ------------------------------------------------------------------------- */
 
 typedef struct {
     long status;
     StrBuf body;
 } HttpResponse;
+
+static bool is_transient_curl_error(CURLcode res) {
+    switch (res) {
+    case CURLE_COULDNT_RESOLVE_HOST:
+    case CURLE_COULDNT_RESOLVE_PROXY:
+    case CURLE_COULDNT_CONNECT:
+    case CURLE_OPERATION_TIMEDOUT:
+    case CURLE_RECV_ERROR:
+    case CURLE_SEND_ERROR:
+    case CURLE_GOT_NOTHING:
+    case CURLE_PARTIAL_FILE:
+    case CURLE_SSL_CONNECT_ERROR:
+    case CURLE_HTTP2:
+    case CURLE_AGAIN:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static bool is_transient_http_status(long status) {
+    return status == 408 || status == 429 || (status >= 500 && status <= 599);
+}
+
+static void log_http_body(const HttpResponse *resp) {
+    if (!resp->body.data || resp->body.len == 0)
+        return;
+    if (resp->body.len <= MAX_ERR_BODY) {
+        fprintf(stderr, "%s\n", resp->body.data);
+    } else {
+        fprintf(stderr, "%.*s... (truncated, %zu bytes total)\n", MAX_ERR_BODY,
+                resp->body.data, resp->body.len);
+    }
+}
 
 static size_t curl_write_cb(void *contents, size_t size, size_t nmemb,
                             void *userp) {
@@ -621,6 +897,8 @@ static size_t curl_write_cb(void *contents, size_t size, size_t nmemb,
     return total;
 }
 
+/* Returns 0 on completed HTTP request, 1 on permanent error, EXIT_TEMPFAIL on
+ * transient error. */
 static int http_request(const char *method, const char *url,
                         const char *bearer_token, const char *json_body,
                         bool github_headers, HttpResponse *resp) {
@@ -630,18 +908,22 @@ static int http_request(const char *method, const char *url,
     CURL *curl = curl_easy_init();
     if (!curl) {
         fprintf(stderr, "curl_easy_init failed\n");
-        return -1;
+        return 1;
     }
 
+    int rc = 1;
     struct curl_slist *headers = NULL;
     StrBuf auth_hdr;
     sb_init(&auth_hdr);
 
     if (github_headers) {
-        headers =
+        struct curl_slist *tmp =
             curl_slist_append(headers, "Accept: application/vnd.github+json");
-        if (!headers)
+        if (!tmp) {
+            fprintf(stderr, "Out of memory\n");
             goto fail;
+        }
+        headers = tmp;
     }
     if (bearer_token && bearer_token[0] != '\0') {
         if (sb_append_cstr(&auth_hdr, "Authorization: Bearer ") != 0 ||
@@ -649,15 +931,19 @@ static int http_request(const char *method, const char *url,
             goto fail;
         }
         struct curl_slist *tmp = curl_slist_append(headers, auth_hdr.data);
-        if (!tmp)
+        if (!tmp) {
+            fprintf(stderr, "Out of memory\n");
             goto fail;
+        }
         headers = tmp;
     }
     if (json_body) {
         struct curl_slist *tmp =
             curl_slist_append(headers, "Content-Type: application/json");
-        if (!tmp)
+        if (!tmp) {
+            fprintf(stderr, "Out of memory\n");
             goto fail;
+        }
         headers = tmp;
     }
 
@@ -683,32 +969,165 @@ static int http_request(const char *method, const char *url,
     if (res != CURLE_OK) {
         fprintf(stderr, "HTTP %s failed: %s\n", method,
                 curl_easy_strerror(res));
+        rc = is_transient_curl_error(res) ? EXIT_TEMPFAIL : 1;
         goto fail;
     }
 
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &resp->status);
 
-    sb_free(&auth_hdr);
+    sb_secure_free(&auth_hdr);
     curl_slist_free_all(headers);
     curl_easy_cleanup(curl);
     return 0;
 
 fail:
-    sb_free(&auth_hdr);
+    sb_secure_free(&auth_hdr);
     if (headers)
         curl_slist_free_all(headers);
     curl_easy_cleanup(curl);
     sb_free(&resp->body);
-    return -1;
+    return rc;
 }
 
 /* ------------------------------------------------------------------------- */
-/* Process execution & temp directory cleanup                                */
+/* Process execution, git env builder & temp directory cleanup               */
 /* ------------------------------------------------------------------------- */
 
-static int run_cmd(char *const argv[]) {
+static void free_env(char **envp) {
+    if (!envp)
+        return;
+    for (size_t i = 0; envp[i]; i++) {
+        if (strncmp(envp[i], "GIT_CONFIG_VALUE_", 17) == 0) {
+            secure_zero(envp[i], strlen(envp[i]));
+        }
+        free(envp[i]);
+    }
+    free(envp);
+}
+
+static bool starts_with(const char *s, const char *prefix) {
+    return strncmp(s, prefix, strlen(prefix)) == 0;
+}
+
+/* Builds a child env for git with GIT_TERMINAL_PROMPT=0 and, when requested,
+ * injects http.<origin_slash>.extraheader via GIT_CONFIG_* so credentials never
+ * appear in argv or git's stderr. */
+static char **build_git_env(const char *origin_slash, const char *header_val) {
+    size_t env_count = 0;
+    while (environ && environ[env_count])
+        env_count++;
+
+    bool add_header = (origin_slash && header_val);
+    int old_count = 0;
+    char key0[48] = {0}, val0[48] = {0};
+    char key1[48] = {0}, val1[48] = {0};
+
+    if (add_header) {
+        const char *cc = getenv("GIT_CONFIG_COUNT");
+        if (cc && cc[0] != '\0') {
+            if (!isdigit((unsigned char)cc[0])) {
+                fprintf(stderr, "Invalid GIT_CONFIG_COUNT value: %s\n", cc);
+                return NULL;
+            }
+            char *end = NULL;
+            errno = 0;
+            long parsed = strtol(cc, &end, 10);
+            if (errno != 0 || !end || *end != '\0' || parsed < 0 ||
+                parsed > INT_MAX - 2) {
+                fprintf(stderr, "Invalid GIT_CONFIG_COUNT value: %s\n", cc);
+                return NULL;
+            }
+            old_count = (int)parsed;
+        }
+        snprintf(key0, sizeof(key0), "GIT_CONFIG_KEY_%d=", old_count);
+        snprintf(val0, sizeof(val0), "GIT_CONFIG_VALUE_%d=", old_count);
+        snprintf(key1, sizeof(key1), "GIT_CONFIG_KEY_%d=", old_count + 1);
+        snprintf(val1, sizeof(val1), "GIT_CONFIG_VALUE_%d=", old_count + 1);
+    }
+
+    char **envp = calloc(env_count + 7, sizeof(char *));
+    if (!envp) {
+        fprintf(stderr, "Out of memory\n");
+        return NULL;
+    }
+
+    size_t n = 0;
+    for (size_t i = 0; i < env_count; i++) {
+        const char *e = environ[i];
+        if (starts_with(e, "GIT_TERMINAL_PROMPT="))
+            continue;
+        if (add_header) {
+            if (starts_with(e, "GIT_CONFIG_COUNT=") || starts_with(e, key0) ||
+                starts_with(e, val0) || starts_with(e, key1) ||
+                starts_with(e, val1)) {
+                continue;
+            }
+        }
+        envp[n] = xstrdup(e);
+        if (!envp[n]) {
+            free_env(envp);
+            return NULL;
+        }
+        n++;
+    }
+
+    envp[n] = xstrdup("GIT_TERMINAL_PROMPT=0");
+    if (!envp[n]) {
+        free_env(envp);
+        return NULL;
+    }
+    n++;
+
+    if (add_header) {
+        StrBuf cfg_key;
+        sb_init(&cfg_key);
+        if (sb_append_cstr(&cfg_key, "http.") != 0 ||
+            sb_append_cstr(&cfg_key, origin_slash) != 0 ||
+            sb_append_cstr(&cfg_key, ".extraheader") != 0) {
+            sb_free(&cfg_key);
+            free_env(envp);
+            return NULL;
+        }
+
+        char count_buf[48];
+        snprintf(count_buf, sizeof(count_buf), "GIT_CONFIG_COUNT=%d",
+                 old_count + 2);
+
+        /* First entry is empty to clear any inherited extraheader for this
+         * origin. */
+        envp[n] = xstrdup(count_buf);
+        if (envp[n])
+            n++;
+        envp[n] = make_kv_str(key0, cfg_key.data);
+        if (envp[n])
+            n++;
+        envp[n] = xstrdup(val0);
+        if (envp[n])
+            n++;
+        envp[n] = make_kv_str(key1, cfg_key.data);
+        if (envp[n])
+            n++;
+        envp[n] = make_kv_str(val1, header_val);
+        bool ok = (envp[n] != NULL);
+        if (ok)
+            n++;
+
+        sb_free(&cfg_key);
+        if (!ok || !envp[n - 5] || !envp[n - 4] || !envp[n - 3] ||
+            !envp[n - 2]) {
+            free_env(envp);
+            return NULL;
+        }
+    }
+
+    envp[n] = NULL;
+    return envp;
+}
+
+static int run_cmd_env(char *const argv[], char *const envp[]) {
     pid_t pid;
-    int rc = posix_spawnp(&pid, argv[0], NULL, NULL, argv, environ);
+    int rc =
+        posix_spawnp(&pid, argv[0], NULL, NULL, argv, envp ? envp : environ);
     if (rc != 0) {
         fprintf(stderr, "posix_spawnp(%s) failed: %s\n", argv[0], strerror(rc));
         return -1;
@@ -749,7 +1168,7 @@ static void rm_rf(const char *path) {
 /* Subcommands                                                               */
 /* ------------------------------------------------------------------------- */
 
-static int cmd_github_repo(int argc, char **argv, const char *pat) {
+static int cmd_github_repo(int argc, char **argv) {
     const char *src_url = NULL;
     const char *override_user = NULL;
     const char *override_project = NULL;
@@ -787,7 +1206,10 @@ static int cmd_github_repo(int argc, char **argv, const char *pat) {
     }
 
     ParsedUrl parsed = {0};
-    if (parse_git_url(src_url, &parsed) != 0) {
+    int prc = parse_git_url(src_url, &parsed);
+    if (prc == ERR_OOM)
+        return 1;
+    if (prc != 0) {
         fprintf(
             stderr,
             "Invalid source URL (expected scheme://domain/user/repo.git): %s\n",
@@ -804,17 +1226,16 @@ static int cmd_github_repo(int argc, char **argv, const char *pat) {
         return 1;
     }
 
+    /* Emit token-free destination URL; push repo injects GH_PAT via git env
+     * config. */
     StrBuf dest;
     sb_init(&dest);
-    if (sb_append_cstr(&dest, "https://x-access-token:") != 0 ||
-        sb_append_cstr(&dest, pat) != 0 ||
-        sb_append_cstr(&dest, "@github.com/") != 0 ||
+    if (sb_append_cstr(&dest, "https://github.com/") != 0 ||
         sb_append_cstr(&dest, user) != 0 || sb_append_cstr(&dest, "/") != 0 ||
         sb_append_cstr(&dest, repo) != 0 ||
         sb_append_cstr(&dest, ".git") != 0) {
         sb_free(&dest);
         free_parsed_url(&parsed);
-        fprintf(stderr, "Out of memory\n");
         return 1;
     }
 
@@ -827,7 +1248,13 @@ static int cmd_github_repo(int argc, char **argv, const char *pat) {
     return 0;
 }
 
-static int cmd_github_create(int argc, char **argv, const char *pat) {
+static int cmd_github_create(int argc, char **argv) {
+    const char *pat = getenv("GH_PAT");
+    if (!pat || pat[0] == '\0') {
+        fprintf(stderr, "GH_PAT must be set\n");
+        return 1;
+    }
+
     const char *user_opt = NULL;
     const char *repo_opt = NULL;
     bool is_private = false;
@@ -891,7 +1318,9 @@ static int cmd_github_create(int argc, char **argv, const char *pat) {
         goto cleanup;
     }
 
-    if (http_request("GET", check_url.data, pat, NULL, true, &resp) != 0) {
+    int hrc = http_request("GET", check_url.data, pat, NULL, true, &resp);
+    if (hrc != 0) {
+        rc = hrc;
         goto cleanup;
     }
 
@@ -903,9 +1332,8 @@ static int cmd_github_create(int argc, char **argv, const char *pat) {
     if (resp.status != 404) {
         fprintf(stderr, "Unexpected GitHub API status (%ld) checking %s/%s\n",
                 resp.status, user, repo);
-        if (resp.body.data && resp.body.len > 0) {
-            fprintf(stderr, "%s\n", resp.body.data);
-        }
+        log_http_body(&resp);
+        rc = is_transient_http_status(resp.status) ? EXIT_TEMPFAIL : 1;
         goto cleanup;
     }
 
@@ -922,17 +1350,18 @@ static int cmd_github_create(int argc, char **argv, const char *pat) {
         goto cleanup;
     }
 
-    if (http_request("POST", "https://api.github.com/user/repos", pat,
-                     payload.data, true, &resp) != 0) {
+    hrc = http_request("POST", "https://api.github.com/user/repos", pat,
+                       payload.data, true, &resp);
+    if (hrc != 0) {
+        rc = hrc;
         goto cleanup;
     }
 
     if (resp.status != 200 && resp.status != 201) {
         fprintf(stderr, "Failed to create repository %s/%s (HTTP %ld)\n", user,
                 repo, resp.status);
-        if (resp.body.data && resp.body.len > 0) {
-            fprintf(stderr, "%s\n", resp.body.data);
-        }
+        log_http_body(&resp);
+        rc = is_transient_http_status(resp.status) ? EXIT_TEMPFAIL : 1;
         goto cleanup;
     }
 
@@ -994,6 +1423,14 @@ static int cmd_push_repo(int argc, char **argv) {
     }
 
     ParsedUrl parsed = {0};
+    UrlAuth dst_auth = {0};
+    StrBuf auth_pair, header_val;
+    sb_init(&auth_pair);
+    sb_init(&header_val);
+    char *b64 = NULL;
+    char **clone_env = NULL;
+    char **push_env = NULL;
+
     const char *dst_url = dst_opt ? dst_opt : stdin_dest;
     const char *repo = repo_opt ? repo_opt : stdin_repo;
     int rc = 1;
@@ -1011,7 +1448,10 @@ static int cmd_push_repo(int argc, char **argv) {
     }
 
     if (!repo) {
-        if (parse_git_url(src_url, &parsed) != 0) {
+        int prc = parse_git_url(src_url, &parsed);
+        if (prc == ERR_OOM)
+            goto cleanup;
+        if (prc != 0) {
             fprintf(stderr, "Could not derive repository name from source URL; "
                             "pass --repo\n");
             goto cleanup;
@@ -1022,6 +1462,70 @@ static int cmd_push_repo(int argc, char **argv) {
         fprintf(stderr, "Invalid repository name: %s\n", repo);
         goto cleanup;
     }
+
+    if (parse_https_auth(dst_url, &dst_auth) != 0) {
+        goto cleanup;
+    }
+
+    const char *push_target = dst_url;
+    if (dst_auth.is_https) {
+        push_target = dst_auth.clean_url;
+        bool is_github = (strcmp(dst_auth.host_lower, "github.com") == 0);
+
+        if (dst_auth.userinfo) {
+            fprintf(
+                stderr,
+                "warning: stripped embedded credentials from destination URL; "
+                "passing them via Authorization header\n");
+            if (strchr(dst_auth.userinfo, ':') != NULL) {
+                if (sb_append_cstr(&auth_pair, dst_auth.userinfo) != 0)
+                    goto cleanup;
+            } else if (is_github) {
+                if (sb_append_cstr(&auth_pair, "x-access-token:") != 0 ||
+                    sb_append_cstr(&auth_pair, dst_auth.userinfo) != 0) {
+                    goto cleanup;
+                }
+            } else {
+                if (sb_append_cstr(&auth_pair, dst_auth.userinfo) != 0 ||
+                    sb_append_char(&auth_pair, ':') != 0) {
+                    goto cleanup;
+                }
+            }
+        } else if (is_github) {
+            const char *pat = getenv("GH_PAT");
+            if (!pat || pat[0] == '\0') {
+                fprintf(stderr, "GH_PAT must be set to push to github.com\n");
+                goto cleanup;
+            }
+            if (sb_append_cstr(&auth_pair, "x-access-token:") != 0 ||
+                sb_append_cstr(&auth_pair, pat) != 0) {
+                goto cleanup;
+            }
+        }
+
+        if (auth_pair.len > 0) {
+            b64 = base64_encode((const unsigned char *)auth_pair.data,
+                                auth_pair.len);
+            if (!b64)
+                goto cleanup;
+            if (sb_append_cstr(&header_val, "Authorization: Basic ") != 0 ||
+                sb_append_cstr(&header_val, b64) != 0) {
+                goto cleanup;
+            }
+            push_env = build_git_env(dst_auth.origin_slash, header_val.data);
+        } else {
+            push_env = build_git_env(NULL, NULL);
+        }
+    } else {
+        push_env = build_git_env(NULL, NULL);
+    }
+
+    if (!push_env)
+        goto cleanup;
+
+    clone_env = build_git_env(NULL, NULL);
+    if (!clone_env)
+        goto cleanup;
 
     if (!mkdtemp(tmp_tmpl)) {
         fprintf(stderr, "mkdtemp failed: %s\n", strerror(errno));
@@ -1040,7 +1544,7 @@ static int cmd_push_repo(int argc, char **argv) {
     char *clone_argv[] = {(char *)"git",   (char *)"clone", (char *)"--bare",
                           (char *)src_url, bare_path,       NULL};
     fflush(stdout);
-    int clone_rc = run_cmd(clone_argv);
+    int clone_rc = run_cmd_env(clone_argv, clone_env);
     if (clone_rc != 0) {
         fprintf(stderr, "git clone failed (exit %d)\n", clone_rc);
         goto cleanup;
@@ -1051,12 +1555,12 @@ static int cmd_push_repo(int argc, char **argv) {
                          bare_path,
                          (char *)"push",
                          (char *)"--prune",
-                         (char *)dst_url,
+                         (char *)push_target,
                          (char *)"+refs/heads/*:refs/heads/*",
                          (char *)"+refs/tags/*:refs/tags/*",
                          NULL};
     fflush(stdout);
-    int push_rc = run_cmd(push_argv);
+    int push_rc = run_cmd_env(push_argv, push_env);
     if (push_rc != 0) {
         fprintf(stderr, "git push failed (exit %d)\n", push_rc);
         goto cleanup;
@@ -1067,6 +1571,15 @@ static int cmd_push_repo(int argc, char **argv) {
 cleanup:
     if (tmp_created)
         rm_rf(tmp_tmpl);
+    free_env(push_env);
+    free_env(clone_env);
+    if (b64) {
+        secure_zero(b64, strlen(b64));
+        free(b64);
+    }
+    sb_secure_free(&header_val);
+    sb_secure_free(&auth_pair);
+    free_url_auth(&dst_auth);
     free(bare_path);
     free_parsed_url(&parsed);
     free(stdin_repo);
@@ -1133,7 +1646,13 @@ static int cmd_push_metadata(int argc, char **argv) {
     }
 
     ParsedUrl parsed = {0};
-    bool has_parsed = (parse_git_url(src_url, &parsed) == 0);
+    int prc = parse_git_url(src_url, &parsed);
+    if (prc == ERR_OOM) {
+        free(stdin_user);
+        free(stdin_repo);
+        return 1;
+    }
+    bool has_parsed = (prc == 0);
 
     const char *gh_user =
         user_opt
@@ -1183,12 +1702,16 @@ static int cmd_push_metadata(int argc, char **argv) {
             sb_append_cstr(&api_url, parsed.repo) != 0) {
             goto cleanup;
         }
-        if (http_request("GET", api_url.data, NULL, NULL, false, &resp) != 0) {
+        int hrc = http_request("GET", api_url.data, NULL, NULL, false, &resp);
+        if (hrc != 0) {
+            rc = hrc;
             goto cleanup;
         }
         if (resp.status != 200) {
             fprintf(stderr, "Failed to fetch %s metadata (HTTP %ld)\n",
                     platform, resp.status);
+            log_http_body(&resp);
+            rc = is_transient_http_status(resp.status) ? EXIT_TEMPFAIL : 1;
             goto cleanup;
         }
         sync_description = true;
@@ -1203,13 +1726,17 @@ static int cmd_push_metadata(int argc, char **argv) {
             sb_append_cstr(&api_url, parsed.repo) != 0) {
             goto cleanup;
         }
-        if (http_request("GET", api_url.data, pat, NULL, true, &resp) != 0) {
+        int hrc = http_request("GET", api_url.data, pat, NULL, true, &resp);
+        if (hrc != 0) {
+            rc = hrc;
             goto cleanup;
         }
         if (resp.status != 200) {
             fprintf(stderr,
                     "Failed to fetch GitHub source metadata (HTTP %ld)\n",
                     resp.status);
+            log_http_body(&resp);
+            rc = is_transient_http_status(resp.status) ? EXIT_TEMPFAIL : 1;
             goto cleanup;
         }
         sync_description = true;
@@ -1224,13 +1751,16 @@ static int cmd_push_metadata(int argc, char **argv) {
     if (sync_description) {
         int jrc = json_get_top_level_string(
             resp.body.data ? resp.body.data : "", "description", &raw_desc);
+        if (jrc == ERR_OOM) {
+            goto cleanup;
+        }
         if (jrc < 0) {
             fprintf(stderr,
                     "Failed to parse 'description' from API response\n");
             goto cleanup;
         }
         if (jrc == 0) {
-            raw_desc = strdup("");
+            raw_desc = xstrdup("");
             if (!raw_desc)
                 goto cleanup;
         }
@@ -1266,8 +1796,10 @@ static int cmd_push_metadata(int argc, char **argv) {
         goto cleanup;
     }
 
-    if (http_request("PATCH", patch_url.data, pat, payload.data, true, &resp) !=
-        0) {
+    int hrc =
+        http_request("PATCH", patch_url.data, pat, payload.data, true, &resp);
+    if (hrc != 0) {
+        rc = hrc;
         goto cleanup;
     }
 
@@ -1275,9 +1807,8 @@ static int cmd_push_metadata(int argc, char **argv) {
         fprintf(stderr,
                 "Failed to update GitHub metadata for %s/%s (HTTP %ld)\n",
                 gh_user, gh_repo, resp.status);
-        if (resp.body.data && resp.body.len > 0) {
-            fprintf(stderr, "%s\n", resp.body.data);
-        }
+        log_http_body(&resp);
+        rc = is_transient_http_status(resp.status) ? EXIT_TEMPFAIL : 1;
         goto cleanup;
     }
 
@@ -1323,7 +1854,7 @@ static int cmd_mirror(void) {
         fflush(stdout);
 
         char *bash_argv[] = {(char *)"bash", script, NULL};
-        int rc = run_cmd(bash_argv);
+        int rc = run_cmd_env(bash_argv, environ);
         if (rc == 0) {
             printf("==> Finished %s\n", script);
         } else {
@@ -1358,16 +1889,11 @@ int main(int argc, char **argv) {
             usage();
             return 1;
         }
-        const char *pat = getenv("GH_PAT");
-        if (!pat || pat[0] == '\0') {
-            fprintf(stderr, "GH_PAT must be set\n");
-            return 1;
-        }
         if (strcmp(argv[1], "repo") == 0) {
-            return cmd_github_repo(argc - 2, argv + 2, pat);
+            return cmd_github_repo(argc - 2, argv + 2);
         }
         if (strcmp(argv[1], "create") == 0) {
-            return cmd_github_create(argc - 2, argv + 2, pat);
+            return cmd_github_create(argc - 2, argv + 2);
         }
         usage();
         return 1;
