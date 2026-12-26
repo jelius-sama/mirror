@@ -11,6 +11,7 @@
 #define _XOPEN_SOURCE 700
 
 #include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <ftw.h>
 #include <glob.h>
@@ -21,6 +22,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -1191,6 +1193,116 @@ static void rm_rf(const char *path) {
     nftw(path, remove_cb, 64, FTW_DEPTH | FTW_PHYS);
 }
 
+static bool is_two_hex(const char *s) {
+    return hex_val(s[0]) >= 0 && hex_val(s[1]) >= 0 && s[2] == '\0';
+}
+
+static char *path_join(const char *a, const char *b) {
+    size_t la = strlen(a);
+    size_t lb = strlen(b);
+    if (la > SIZE_MAX - 2 || lb > SIZE_MAX - 2 - la) {
+        fprintf(stderr, "Out of memory\n");
+        return NULL;
+    }
+    char *out = malloc(la + 1 + lb + 1);
+    if (!out) {
+        fprintf(stderr, "Out of memory\n");
+        return NULL;
+    }
+    memcpy(out, a, la);
+    out[la] = '/';
+    memcpy(out + la + 1, b, lb + 1);
+    return out;
+}
+
+/* Returns 1 if bare_dir/lfs/objects contains at least one object file,
+ * 0 if none exist, or -1 on OOM / unexpected I/O error. */
+static int bare_repo_has_lfs_objects(const char *bare_dir) {
+    char *root = path_join(bare_dir, "lfs/objects");
+    if (!root)
+        return -1;
+
+    DIR *d1 = opendir(root);
+    if (!d1) {
+        int err = errno;
+        free(root);
+        return (err == ENOENT) ? 0 : -1;
+    }
+
+    int found = 0;
+    struct dirent *e1;
+    while (!found && (e1 = readdir(d1)) != NULL) {
+        if (!is_two_hex(e1->d_name))
+            continue;
+
+        char *p1 = path_join(root, e1->d_name);
+        if (!p1) {
+            found = -1;
+            break;
+        }
+
+        DIR *d2 = opendir(p1);
+        if (!d2) {
+            int err = errno;
+            free(p1);
+            if (err == ENOENT || err == ENOTDIR)
+                continue;
+            found = -1;
+            break;
+        }
+
+        struct dirent *e2;
+        while (!found && (e2 = readdir(d2)) != NULL) {
+            if (!is_two_hex(e2->d_name))
+                continue;
+
+            char *p2 = path_join(p1, e2->d_name);
+            if (!p2) {
+                found = -1;
+                break;
+            }
+
+            DIR *d3 = opendir(p2);
+            if (!d3) {
+                int err = errno;
+                free(p2);
+                if (err == ENOENT || err == ENOTDIR)
+                    continue;
+                found = -1;
+                break;
+            }
+
+            struct dirent *e3;
+            while (!found && (e3 = readdir(d3)) != NULL) {
+                if (strcmp(e3->d_name, ".") == 0 ||
+                    strcmp(e3->d_name, "..") == 0) {
+                    continue;
+                }
+                char *p3 = path_join(p2, e3->d_name);
+                if (!p3) {
+                    found = -1;
+                    break;
+                }
+
+                struct stat st;
+                if (stat(p3, &st) == 0 && S_ISREG(st.st_mode))
+                    found = 1;
+                free(p3);
+            }
+
+            closedir(d3);
+            free(p2);
+        }
+
+        closedir(d2);
+        free(p1);
+    }
+
+    closedir(d1);
+    free(root);
+    return found;
+}
+
 /* ------------------------------------------------------------------------- */
 /* Subcommands                                                               */
 /* ------------------------------------------------------------------------- */
@@ -1595,6 +1707,55 @@ static int cmd_push_repo(int argc, char **argv) {
     if (clone_rc != 0) {
         fprintf(stderr, "git clone failed (exit %d)\n", clone_rc);
         goto cleanup;
+    }
+
+    char *lfs_fetch_argv[] = {(char *)"git",    (char *)"-C",
+                              bare_path,        (char *)"lfs",
+                              (char *)"fetch",  (char *)"--all",
+                              (char *)"origin", NULL};
+    fflush(stdout);
+    int lfs_fetch_rc = run_cmd_env(lfs_fetch_argv, clone_env);
+    if (lfs_fetch_rc != 0) {
+        fprintf(stderr, "git lfs fetch failed (exit %d)\n", lfs_fetch_rc);
+        goto cleanup;
+    }
+
+    int has_lfs = bare_repo_has_lfs_objects(bare_path);
+    if (has_lfs < 0) {
+        fprintf(stderr, "Failed inspecting LFS objects directory\n");
+        goto cleanup;
+    }
+    if (has_lfs == 1) {
+        char *remote_add_argv[] = {(char *)"git",
+                                   (char *)"-C",
+                                   bare_path,
+                                   (char *)"remote",
+                                   (char *)"add",
+                                   (char *)"mirror-dest",
+                                   (char *)push_target,
+                                   NULL};
+        fflush(stdout);
+        int remote_rc = run_cmd_env(remote_add_argv, clone_env);
+        if (remote_rc != 0) {
+            fprintf(stderr, "git remote add mirror-dest failed (exit %d)\n",
+                    remote_rc);
+            goto cleanup;
+        }
+
+        char *lfs_push_argv[] = {(char *)"git",
+                                 (char *)"-C",
+                                 bare_path,
+                                 (char *)"lfs",
+                                 (char *)"push",
+                                 (char *)"--all",
+                                 (char *)"mirror-dest",
+                                 NULL};
+        fflush(stdout);
+        int lfs_push_rc = run_cmd_env(lfs_push_argv, push_env);
+        if (lfs_push_rc != 0) {
+            fprintf(stderr, "git lfs push failed (exit %d)\n", lfs_push_rc);
+            goto cleanup;
+        }
     }
 
     char *push_argv[] = {(char *)"git",
