@@ -4,12 +4,12 @@ Automated one-way mirror of repositories to GitHub. Each repository's branches a
 
 ## How it works
 
-The workflow in `.github/workflows/mirror.yml` compiles the multi-call C binary (`mirror.c`) against `libcurl`, symlinks `mirror`, `github`, and `push` into `./bin`, and runs once every 24 hours and on demand. It does two things:
+The workflow in `.github/workflows/mirror.yml` compiles the multi-call C binary (`mirror.c`) against `libcurl` and `cJSON`, symlinks `mirror`, `github`, and `push` into `./bin`, and runs once every 24 hours and on demand. It does two things:
 
 1. **Mirror:** `mirror` runs each script in `mirrors/`. Each script uses the `github` and `push` subcommands (with retry/backoff from `lib/retry.sh`) to create the GitHub repo if it doesn't exist, make a bare clone from source, and push all branches and tags (`--prune`) to GitHub.
 2. **Logs:** A second job downloads the log of the mirror job and commits it to `logs/` as `YYYY-MM-DDTHH-MM-SSZ.log`. These commits also keep the repository active, so GitHub doesn't pause scheduled workflows.
 
-Each mirror also sets the GitHub website link (`homepage`) to the source repository. For `forgejo`, `gitea`, and `github` sources, it copies the source description prefixed with `[MIRROR] ` (truncated to 350 characters); for plain `git` sources, description syncing is skipped because plain `git` doesn't have repository descriptions (only `homepage` is updated).
+Each mirror also sets the GitHub website link (`homepage`) to the source repository. For `forgejo`, `gitea`, and `github` sources, it copies the source description prefixed with `[MIRROR] ` (truncated to 350 characters) and mirrors releases and release artifacts; for plain `git` sources, description syncing is skipped because plain `git` doesn't have repository descriptions (only `homepage` is updated), and release syncing is skipped.
 
 ## Configuration
 
@@ -21,11 +21,11 @@ Each mirror also sets the GitHub website link (`homepage`) to the source reposit
 
 Go to **Actions → mirror → Run workflow**. Use this to mirror immediately or to test changes.
 
-To build and run locally (requires `gcc` and `libcurl4-openssl-dev`):
+To build and run locally (requires `gcc`, `libcurl4-openssl-dev`, `libcjson-dev`, `git`, and `git-lfs`):
 
 ```bash
 mkdir -p ./build ./bin
-gcc -Wall -Wextra -O2 -o ./build/mirror mirror.c -lcurl
+gcc -Wall -Wextra -O2 -o ./build/mirror mirror.c -lcurl -lcjson
 ln -sf "$(pwd)/build/mirror" "$(pwd)/bin/github"
 ln -sf "$(pwd)/build/mirror" "$(pwd)/bin/push"
 ln -sf "$(pwd)/build/mirror" "$(pwd)/bin/mirror"
@@ -53,6 +53,7 @@ Add a script at `mirrors/<name>.sh`. Every `.sh` file in `mirrors/` is executed 
 | `github create` | `github create [--user USER] [--repo REPO] [--private]` | Yes | `0` ok/exists, `1` permanent, `75` transient |
 | `push repo` | `push repo --source <source_url> [--dest DEST_URL] [--repo REPO]` | Yes (for `https://github.com/` destinations without URL credentials) | `0` ok, `1` error |
 | `push metadata` | `push metadata --source <source_url> --platform <forgejo\|gitea\|github\|git> [--user USER] [--repo REPO]` | Yes | `0` ok, `1` permanent, `75` transient |
+| `push releases` | `push releases --source <source_url> --platform <forgejo\|gitea\|github\|git> [--user USER] [--repo REPO]` | Yes (except `git`) | `0` ok, `1` permanent, `75` transient |
 
 All commands accept `--flag value` and `--flag=value`. Option aliases: `--source` (positional on `github repo`, `push repo`, `push metadata`), `--repo` / `--repository` / `--project`, and `--dest` / `--destination`.
 
@@ -77,6 +78,15 @@ Outputs a token-free Bash associative-array block (capped at `1024` bytes after 
 | `forgejo`, `gitea` | `GET <origin>/api/v1/repos/<src_user>/<src_repo>` (unauthenticated; `GH_PAT` is not sent) | `description` (`"[MIRROR] " + desc`, truncated to 350 UTF-8 code points) and `homepage` (`<source_url>`) |
 | `github` | `GET https://api.github.com/repos/<src_user>/<src_repo>` (with `GH_PAT`) | Same as above |
 | `git` | None (plain `git` does not have repository descriptions) | `homepage` (`<source_url>`) only |
+
+#### Release syncing (`push releases`)
+
+- **`forgejo` / `gitea`:** Paginates `GET <origin>/api/v1/repos/<src_user>/<src_repo>/releases?page=N&limit=50` unauthenticated (only published releases/prereleases are visible).
+- **`github`:** Paginates `GET [https://api.github.com/repos/](https://api.github.com/repos/)<src_user>/<src_repo>/releases?page=N&per_page=100` (with `GH_PAT`), paginating `/releases/<id>/assets` as well when a release has 100 or more assets. Asset downloads use the GitHub API asset URL with `Accept: application/octet-stream` so private source repos work.
+- **`git`:** Skipped with exit `0` (plain `git` does not have releases).
+- **Matching & ordering:** Releases are matched by `tag_name` and created oldest-to-newest. Missing releases are `POST`ed; existing releases are `PATCH`ed only when `name`, `body`, `prerelease`, or `draft` differs.
+- **Streaming & asset deduplication:** Assets are streamed one at a time via an immediately unlinked temp file (with stall-based timeouts instead of a 60-second wall-clock cap). Uploads pass both `name` and `label` as the URL-encoded source filename so subsequent runs match by `label` first (avoiding re-uploads when GitHub normalizes `name`), falling back to `name` when `label` is empty. Matching assets with equal byte size are skipped; on size mismatch, the replacement is downloaded before `DELETE`ing the stale GitHub asset. Assets `>= 2 GiB` are warned and skipped.
+- **Additive by default:** Deleted source releases and assets are not pruned from GitHub.
 
 #### Retry helper (`lib/retry.sh`)
 

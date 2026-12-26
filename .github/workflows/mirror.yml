@@ -21,11 +21,15 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcurl4-openssl-dev libcjson-dev git-lfs
+
       - name: Build mirror
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev git-lfs
           mkdir -p ./build ./bin
-          gcc -Wall -Wextra -O2 -o ./build/mirror mirror.c -lcurl
+          gcc -Wall -Wextra -O2 -o ./build/mirror mirror.c -lcurl -lcjson
           ln -sf "$(pwd)/build/mirror" "$(pwd)/bin/github"
           ln -sf "$(pwd)/build/mirror" "$(pwd)/bin/push"
           ln -sf "$(pwd)/build/mirror" "$(pwd)/bin/mirror"

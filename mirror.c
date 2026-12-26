@@ -1,5 +1,5 @@
 // Build:
-//   gcc -Wall -Wextra -O2 -o ./build/mirror mirror.c -lcurl
+//   gcc -Wall -Wextra -O2 -o ./build/mirror mirror.c -lcurl -lcjson
 //
 // Symlinks (target first, link name second):
 //   mkdir -p ./bin ./build
@@ -15,6 +15,7 @@
 #include <errno.h>
 #include <ftw.h>
 #include <glob.h>
+#include <inttypes.h>
 #include <limits.h>
 #include <spawn.h>
 #include <stdbool.h>
@@ -27,6 +28,7 @@
 #include <unistd.h>
 
 #include <curl/curl.h>
+#include <cjson/cJSON.h>
 
 extern char **environ;
 
@@ -36,6 +38,9 @@ extern char **environ;
 #define ERR_OOM (-2)
 #define MAX_ERR_BODY 2048
 #define MAX_REPO_OUT_BYTES 1024
+#define ERR_TOO_LARGE (-3)
+#define MAX_ASSET_BYTES (2ULL * 1024ULL * 1024ULL * 1024ULL)
+#define MAX_RELEASE_PAGES 1000U
 
 /* ------------------------------------------------------------------------- */
 /* Usage & small helpers                                                     */
@@ -50,6 +55,8 @@ static void usage(void) {
         "  github create [--user USER] [--repo REPO] [--private]\n"
         "  push repo --source <source_url> [--dest DEST_URL] [--repo REPO]\n"
         "  push metadata --source <source_url> --platform "
+        "<forgejo|gitea|github|git> [--user USER] [--repo REPO]\n"
+        "  push releases --source <source_url> --platform "
         "<forgejo|gitea|github|git> [--user USER] [--repo REPO]\n"
         "\n"
         "exit codes:\n"
@@ -998,6 +1005,300 @@ static int http_request(const char *method, const char *url,
     if (res != CURLE_OK) {
         fprintf(stderr, "HTTP %s failed: %s\n", method,
                 curl_easy_strerror(res));
+        rc = is_transient_curl_error(res) ? EXIT_TEMPFAIL : 1;
+        goto fail;
+    }
+
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &resp->status);
+
+    sb_secure_free(&auth_hdr);
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+    return 0;
+
+fail:
+    sb_secure_free(&auth_hdr);
+    if (headers)
+        curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+    sb_free(&resp->body);
+    return rc;
+}
+
+typedef struct {
+    FILE *fp;
+    uint64_t bytes;
+    uint64_t max_bytes;
+    bool too_large;
+    bool write_err;
+    CURL *curl;
+    StrBuf *err_body;
+} DownloadCtx;
+
+static size_t curl_download_cb(void *ptr, size_t size, size_t nmemb,
+                               void *userp) {
+    DownloadCtx *ctx = (DownloadCtx *)userp;
+    if (size != 0 && nmemb > SIZE_MAX / size) {
+        ctx->write_err = true;
+        return 0;
+    }
+    size_t total = size * nmemb;
+    if (total == 0)
+        return 0;
+
+    long code = 0;
+    curl_easy_getinfo(ctx->curl, CURLINFO_RESPONSE_CODE, &code);
+    if (code >= 300 && code < 400) {
+        /* Discard redirect body if server sends one. */
+        return total;
+    }
+    if (code >= 400) {
+        if (ctx->err_body->len < MAX_ERR_BODY) {
+            size_t rem = MAX_ERR_BODY - ctx->err_body->len;
+            size_t take = total < rem ? total : rem;
+            (void)sb_append_mem(ctx->err_body, (const char *)ptr, take);
+        }
+        return total;
+    }
+
+    if (ctx->max_bytes > 0 && total > ctx->max_bytes - ctx->bytes) {
+        ctx->too_large = true;
+        return 0;
+    }
+    if (fwrite(ptr, 1, total, ctx->fp) != total) {
+        ctx->write_err = true;
+        return 0;
+    }
+    ctx->bytes += total;
+    return total;
+}
+
+/* Streams an HTTP GET response body directly into fp.
+ * Returns 0 on completed HTTP request (resp->status set), ERR_TOO_LARGE if the
+ * 2xx body exceeds max_bytes, 1 on permanent error, or EXIT_TEMPFAIL on
+ * transient libcurl error. */
+static int http_download_to_fp(const char *url, const char *bearer_token,
+                               const char *accept_hdr, FILE *fp,
+                               uint64_t max_bytes, uint64_t *out_bytes,
+                               HttpResponse *resp) {
+    sb_init(&resp->body);
+    resp->status = 0;
+    *out_bytes = 0;
+
+    CURL *curl = curl_easy_init();
+    if (!curl) {
+        fprintf(stderr, "curl_easy_init failed\n");
+        return 1;
+    }
+
+    int rc = 1;
+    struct curl_slist *headers = NULL;
+    StrBuf auth_hdr;
+    sb_init(&auth_hdr);
+
+    if (accept_hdr && accept_hdr[0] != '\0') {
+        struct curl_slist *tmp = curl_slist_append(headers, accept_hdr);
+        if (!tmp) {
+            fprintf(stderr, "Out of memory\n");
+            goto fail;
+        }
+        headers = tmp;
+    }
+    if (bearer_token && bearer_token[0] != '\0') {
+        if (sb_append_cstr(&auth_hdr, "Authorization: Bearer ") != 0 ||
+            sb_append_cstr(&auth_hdr, bearer_token) != 0) {
+            goto fail;
+        }
+        struct curl_slist *tmp = curl_slist_append(headers, auth_hdr.data);
+        if (!tmp) {
+            fprintf(stderr, "Out of memory\n");
+            goto fail;
+        }
+        headers = tmp;
+    }
+
+    DownloadCtx ctx = {
+        .fp = fp,
+        .bytes = 0,
+        .max_bytes = max_bytes,
+        .too_large = false,
+        .write_err = false,
+        .curl = curl,
+        .err_body = &resp->body,
+    };
+
+    curl_easy_setopt(curl, CURLOPT_URL, url);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 10L);
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "mirror-cli/1.0");
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1024L);
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_download_cb);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &ctx);
+    if (headers)
+        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+
+    CURLcode res = curl_easy_perform(curl);
+    if (ctx.too_large) {
+        rc = ERR_TOO_LARGE;
+        goto fail;
+    }
+    if (ctx.write_err) {
+        fprintf(stderr, "Failed writing downloaded asset to temp file\n");
+        rc = 1;
+        goto fail;
+    }
+    if (res != CURLE_OK) {
+        fprintf(stderr, "HTTP download failed: %s\n", curl_easy_strerror(res));
+        rc = is_transient_curl_error(res) ? EXIT_TEMPFAIL : 1;
+        goto fail;
+    }
+
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &resp->status);
+    if (resp->status >= 200 && resp->status < 300) {
+        if (fflush(fp) != 0 || ferror(fp)) {
+            fprintf(stderr, "Failed flushing downloaded asset: %s\n",
+                    strerror(errno));
+            rc = 1;
+            goto fail;
+        }
+        *out_bytes = ctx.bytes;
+    }
+
+    sb_secure_free(&auth_hdr);
+    if (headers)
+        curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+    return 0;
+
+fail:
+    sb_secure_free(&auth_hdr);
+    if (headers)
+        curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+    sb_free(&resp->body);
+    return rc;
+}
+
+typedef struct {
+    FILE *fp;
+    bool read_err;
+} UploadCtx;
+
+static size_t curl_upload_read_cb(char *ptr, size_t size, size_t nmemb,
+                                  void *userp) {
+    UploadCtx *ctx = (UploadCtx *)userp;
+    if (size != 0 && nmemb > SIZE_MAX / size) {
+        ctx->read_err = true;
+        return CURL_READFUNC_ABORT;
+    }
+    size_t max_bytes = size * nmemb;
+    if (max_bytes == 0)
+        return 0;
+
+    size_t n = fread(ptr, 1, max_bytes, ctx->fp);
+    if (n == 0 && ferror(ctx->fp)) {
+        ctx->read_err = true;
+        return CURL_READFUNC_ABORT;
+    }
+    return n;
+}
+
+static int curl_upload_seek_cb(void *userp, curl_off_t offset, int origin) {
+    UploadCtx *ctx = (UploadCtx *)userp;
+    off_t off = (off_t)offset;
+    if ((curl_off_t)off != offset)
+        return CURL_SEEKFUNC_CANTSEEK;
+    if (fseeko(ctx->fp, off, origin) != 0)
+        return CURL_SEEKFUNC_CANTSEEK;
+    return CURL_SEEKFUNC_OK;
+}
+
+/* Streams content_len bytes from fp as an application/octet-stream HTTP POST.
+ * Returns 0 on completed HTTP request (resp->status set), 1 on permanent error,
+ * or EXIT_TEMPFAIL on transient libcurl error. */
+static int http_upload_from_fp(const char *url, const char *bearer_token,
+                               FILE *fp, uint64_t content_len,
+                               HttpResponse *resp) {
+    sb_init(&resp->body);
+    resp->status = 0;
+
+    if (content_len >= MAX_ASSET_BYTES) {
+        fprintf(stderr, "Asset size exceeds supported upload limit\n");
+        return ERR_TOO_LARGE;
+    }
+
+    CURL *curl = curl_easy_init();
+    if (!curl) {
+        fprintf(stderr, "curl_easy_init failed\n");
+        return 1;
+    }
+
+    int rc = 1;
+    struct curl_slist *headers = NULL;
+    StrBuf auth_hdr;
+    sb_init(&auth_hdr);
+
+    struct curl_slist *tmp =
+        curl_slist_append(headers, "Accept: application/vnd.github+json");
+    if (!tmp) {
+        fprintf(stderr, "Out of memory\n");
+        goto fail;
+    }
+    headers = tmp;
+
+    tmp = curl_slist_append(headers, "Content-Type: application/octet-stream");
+    if (!tmp) {
+        fprintf(stderr, "Out of memory\n");
+        goto fail;
+    }
+    headers = tmp;
+
+    if (bearer_token && bearer_token[0] != '\0') {
+        if (sb_append_cstr(&auth_hdr, "Authorization: Bearer ") != 0 ||
+            sb_append_cstr(&auth_hdr, bearer_token) != 0) {
+            goto fail;
+        }
+        tmp = curl_slist_append(headers, auth_hdr.data);
+        if (!tmp) {
+            fprintf(stderr, "Out of memory\n");
+            goto fail;
+        }
+        headers = tmp;
+    }
+
+    UploadCtx uctx = {
+        .fp = fp,
+        .read_err = false,
+    };
+
+    curl_easy_setopt(curl, CURLOPT_URL, url);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 10L);
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "mirror-cli/1.0");
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1024L);
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
+    curl_easy_setopt(curl, CURLOPT_POST, 1L);
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE,
+                     (curl_off_t)content_len);
+    curl_easy_setopt(curl, CURLOPT_READFUNCTION, curl_upload_read_cb);
+    curl_easy_setopt(curl, CURLOPT_READDATA, &uctx);
+    curl_easy_setopt(curl, CURLOPT_SEEKFUNCTION, curl_upload_seek_cb);
+    curl_easy_setopt(curl, CURLOPT_SEEKDATA, &uctx);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &resp->body);
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+
+    CURLcode res = curl_easy_perform(curl);
+    if (uctx.read_err) {
+        fprintf(stderr, "Failed reading asset temp file during upload\n");
+        rc = 1;
+        goto fail;
+    }
+    if (res != CURLE_OK) {
+        fprintf(stderr, "HTTP upload failed: %s\n", curl_easy_strerror(res));
         rc = is_transient_curl_error(res) ? EXIT_TEMPFAIL : 1;
         goto fail;
     }
@@ -2039,6 +2340,937 @@ cleanup:
     return rc;
 }
 
+typedef struct {
+    uint64_t id;
+    bool has_id;
+    char *name;
+    char *label;        /* NULL if absent or empty */
+    char *download_url; /* browser_download_url or GitHub API asset URL */
+    bool use_github_auth;
+    uint64_t size;
+    bool has_size;
+} ReleaseAsset;
+
+typedef struct {
+    uint64_t id;
+    bool has_id;
+    char *tag_name;
+    char *name;
+    char *body;
+    bool prerelease;
+    bool draft;
+    ReleaseAsset *assets;
+    size_t asset_count;
+    size_t asset_cap;
+} Release;
+
+typedef struct {
+    Release *items;
+    size_t count;
+    size_t cap;
+} ReleaseList;
+
+static void release_asset_free(ReleaseAsset *a) {
+    free(a->name);
+    free(a->label);
+    free(a->download_url);
+    memset(a, 0, sizeof(*a));
+}
+
+static void release_free(Release *r) {
+    free(r->tag_name);
+    free(r->name);
+    free(r->body);
+    for (size_t i = 0; i < r->asset_count; i++)
+        release_asset_free(&r->assets[i]);
+    free(r->assets);
+    memset(r, 0, sizeof(*r));
+}
+
+static void release_list_free(ReleaseList *list) {
+    for (size_t i = 0; i < list->count; i++)
+        release_free(&list->items[i]);
+    free(list->items);
+    memset(list, 0, sizeof(*list));
+}
+
+static int release_add_asset(Release *r, ReleaseAsset *a) {
+    if (r->asset_count == r->asset_cap) {
+        size_t new_cap = r->asset_cap ? r->asset_cap : 8;
+        if (r->asset_cap > SIZE_MAX / 2) {
+            fprintf(stderr, "Out of memory\n");
+            return -1;
+        }
+        if (r->asset_cap)
+            new_cap = r->asset_cap * 2;
+        if (new_cap > SIZE_MAX / sizeof(ReleaseAsset)) {
+            fprintf(stderr, "Out of memory\n");
+            return -1;
+        }
+        ReleaseAsset *tmp = realloc(r->assets, new_cap * sizeof(ReleaseAsset));
+        if (!tmp) {
+            fprintf(stderr, "Out of memory\n");
+            return -1;
+        }
+        r->assets = tmp;
+        r->asset_cap = new_cap;
+    }
+    r->assets[r->asset_count++] = *a;
+    memset(a, 0, sizeof(*a));
+    return 0;
+}
+
+static int release_list_push(ReleaseList *list, Release *r) {
+    if (list->count == list->cap) {
+        size_t new_cap = list->cap ? list->cap : 8;
+        if (list->cap > SIZE_MAX / 2) {
+            fprintf(stderr, "Out of memory\n");
+            return -1;
+        }
+        if (list->cap)
+            new_cap = list->cap * 2;
+        if (new_cap > SIZE_MAX / sizeof(Release)) {
+            fprintf(stderr, "Out of memory\n");
+            return -1;
+        }
+        Release *tmp = realloc(list->items, new_cap * sizeof(Release));
+        if (!tmp) {
+            fprintf(stderr, "Out of memory\n");
+            return -1;
+        }
+        list->items = tmp;
+        list->cap = new_cap;
+    }
+    list->items[list->count++] = *r;
+    memset(r, 0, sizeof(*r));
+    return 0;
+}
+
+static Release *release_list_find_by_tag(ReleaseList *list, const char *tag) {
+    for (size_t i = 0; i < list->count; i++) {
+        if (strcmp(list->items[i].tag_name, tag) == 0)
+            return &list->items[i];
+    }
+    return NULL;
+}
+
+static cJSON *parse_json_buf(const StrBuf *sb) {
+    if (!sb->data || sb->len == 0)
+        return NULL;
+    if (memchr(sb->data, '\0', sb->len) != NULL)
+        return NULL;
+    return cJSON_Parse(sb->data);
+}
+
+static bool json_get_u64(const cJSON *obj, const char *key, uint64_t *out) {
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(obj, key);
+    if (!cJSON_IsNumber(item))
+        return false;
+    double d = item->valuedouble;
+    /* 2^53 is the exact integer ceiling of IEEE-754 double. */
+    if (!(d >= 0.0 && d < 9007199254740992.0))
+        return false;
+    uint64_t v = (uint64_t)d;
+    if ((double)v != d)
+        return false;
+    *out = v;
+    return true;
+}
+
+static bool json_get_bool(const cJSON *obj, const char *key) {
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(obj, key);
+    return cJSON_IsBool(item) && cJSON_IsTrue(item);
+}
+
+static int json_dup_str_or_empty(const cJSON *obj, const char *key,
+                                 char **out) {
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(obj, key);
+    const char *s = (cJSON_IsString(item) && item->valuestring)
+                        ? item->valuestring
+                        : "";
+    *out = xstrdup(s);
+    return *out ? 0 : -1;
+}
+
+static int json_dup_nonempty_str(const cJSON *obj, const char *key,
+                                 char **out) {
+    *out = NULL;
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(obj, key);
+    if (!cJSON_IsString(item) || !item->valuestring ||
+        item->valuestring[0] == '\0') {
+        return 0;
+    }
+    *out = xstrdup(item->valuestring);
+    return *out ? 1 : -1;
+}
+
+static char *build_release_payload(const Release *r) {
+    cJSON *obj = cJSON_CreateObject();
+    if (!obj) {
+        fprintf(stderr, "Out of memory\n");
+        return NULL;
+    }
+    if (!cJSON_AddStringToObject(obj, "tag_name", r->tag_name) ||
+        !cJSON_AddStringToObject(obj, "name", r->name ? r->name : "") ||
+        !cJSON_AddStringToObject(obj, "body", r->body ? r->body : "") ||
+        !cJSON_AddBoolToObject(obj, "prerelease", r->prerelease ? 1 : 0) ||
+        !cJSON_AddBoolToObject(obj, "draft", r->draft ? 1 : 0)) {
+        fprintf(stderr, "Out of memory\n");
+        cJSON_Delete(obj);
+        return NULL;
+    }
+    char *json = cJSON_PrintUnformatted(obj);
+    cJSON_Delete(obj);
+    if (!json) {
+        fprintf(stderr, "Out of memory\n");
+        return NULL;
+    }
+    return json;
+}
+
+static int parse_and_add_asset(const cJSON *obj, bool is_github_src,
+                               Release *rel) {
+    if (!cJSON_IsObject(obj))
+        return 0;
+
+    ReleaseAsset a;
+    memset(&a, 0, sizeof(a));
+
+    int nrc = json_dup_nonempty_str(obj, "name", &a.name);
+    if (nrc < 0)
+        return -1;
+    if (nrc == 0)
+        return 0;
+
+    if (json_dup_nonempty_str(obj, "label", &a.label) < 0) {
+        release_asset_free(&a);
+        return -1;
+    }
+
+    a.has_id = json_get_u64(obj, "id", &a.id);
+    a.has_size = json_get_u64(obj, "size", &a.size);
+
+    /* For GitHub sources, prefer the API asset URL so private repos work;
+     * libcurl omits Authorization on cross-origin redirects. */
+    if (is_github_src) {
+        int urc = json_dup_nonempty_str(obj, "url", &a.download_url);
+        if (urc < 0) {
+            release_asset_free(&a);
+            return -1;
+        }
+        if (urc == 1)
+            a.use_github_auth = true;
+    }
+    if (!a.download_url) {
+        if (json_dup_nonempty_str(obj, "browser_download_url",
+                                  &a.download_url) < 0) {
+            release_asset_free(&a);
+            return -1;
+        }
+        a.use_github_auth = false;
+    }
+
+    if (release_add_asset(rel, &a) != 0) {
+        release_asset_free(&a);
+        return -1;
+    }
+    return 0;
+}
+
+static int fetch_github_release_assets(const char *pat, const char *user,
+                                       const char *repo, uint64_t rel_id,
+                                       bool is_github_src, Release *rel) {
+    const int per_page = 100;
+    for (unsigned int page = 1; page <= MAX_RELEASE_PAGES; page++) {
+        StrBuf url;
+        sb_init(&url);
+        char query[96];
+        snprintf(query, sizeof(query), "/releases/%" PRIu64 "/assets?page=%u&per_page=%d",
+                 rel_id, page, per_page);
+        if (sb_append_cstr(&url, "https://api.github.com/repos/") != 0 ||
+            sb_append_cstr(&url, user) != 0 || sb_append_cstr(&url, "/") != 0 ||
+            sb_append_cstr(&url, repo) != 0 || sb_append_cstr(&url, query) != 0) {
+            sb_free(&url);
+            return 1;
+        }
+
+        HttpResponse resp = {0, {0}};
+        int hrc = http_request("GET", url.data, pat, NULL, true, &resp);
+        sb_free(&url);
+        if (hrc != 0)
+            return hrc;
+
+        if (resp.status != 200) {
+            fprintf(stderr,
+                    "Failed to fetch GitHub release assets for %s/%s "
+                    "release %" PRIu64 " (HTTP %ld)\n",
+                    user, repo, rel_id, resp.status);
+            log_http_body(&resp);
+            sb_free(&resp.body);
+            return is_transient_http_status(resp.status) ? EXIT_TEMPFAIL : 1;
+        }
+
+        cJSON *arr = parse_json_buf(&resp.body);
+        sb_free(&resp.body);
+        if (!cJSON_IsArray(arr)) {
+            cJSON_Delete(arr);
+            fprintf(stderr, "Invalid JSON array in GitHub release assets\n");
+            return 1;
+        }
+
+        int count = cJSON_GetArraySize(arr);
+        const cJSON *el = NULL;
+        cJSON_ArrayForEach(el, arr) {
+            if (parse_and_add_asset(el, is_github_src, rel) != 0) {
+                cJSON_Delete(arr);
+                return 1;
+            }
+        }
+        cJSON_Delete(arr);
+
+        if (count < per_page)
+            return 0;
+    }
+
+    fprintf(stderr, "Exceeded asset pagination limit for release %" PRIu64 "\n",
+            rel_id);
+    return 1;
+}
+
+static int fetch_releases_all(const char *origin, const char *user,
+                              const char *repo, const char *bearer_token,
+                              bool is_github, bool is_github_src,
+                              ReleaseList *out) {
+    /* Older Forgejo/Gitea instances cap limit at 50 even if 100 is requested. */
+    const int per_page = is_github ? 100 : 50;
+
+    for (unsigned int page = 1; page <= MAX_RELEASE_PAGES; page++) {
+        StrBuf url;
+        sb_init(&url);
+        char query[64];
+        if (is_github) {
+            snprintf(query, sizeof(query), "/releases?page=%u&per_page=%d",
+                     page, per_page);
+            if (sb_append_cstr(&url, "https://api.github.com/repos/") != 0 ||
+                sb_append_cstr(&url, user) != 0 ||
+                sb_append_cstr(&url, "/") != 0 ||
+                sb_append_cstr(&url, repo) != 0 ||
+                sb_append_cstr(&url, query) != 0) {
+                sb_free(&url);
+                return 1;
+            }
+        } else {
+            snprintf(query, sizeof(query), "/releases?page=%u&limit=%d", page,
+                     per_page);
+            if (sb_append_cstr(&url, origin) != 0 ||
+                sb_append_cstr(&url, "/api/v1/repos/") != 0 ||
+                sb_append_cstr(&url, user) != 0 ||
+                sb_append_cstr(&url, "/") != 0 ||
+                sb_append_cstr(&url, repo) != 0 ||
+                sb_append_cstr(&url, query) != 0) {
+                sb_free(&url);
+                return 1;
+            }
+        }
+
+        HttpResponse resp = {0, {0}};
+        int hrc = http_request("GET", url.data, bearer_token, NULL, is_github,
+                               &resp);
+        sb_free(&url);
+        if (hrc != 0)
+            return hrc;
+
+        if (resp.status != 200) {
+            fprintf(stderr, "Failed to fetch releases for %s/%s (HTTP %ld)\n",
+                    user, repo, resp.status);
+            log_http_body(&resp);
+            sb_free(&resp.body);
+            return is_transient_http_status(resp.status) ? EXIT_TEMPFAIL : 1;
+        }
+
+        cJSON *arr = parse_json_buf(&resp.body);
+        sb_free(&resp.body);
+        if (!cJSON_IsArray(arr)) {
+            cJSON_Delete(arr);
+            fprintf(stderr, "Invalid JSON array in releases response\n");
+            return 1;
+        }
+
+        int count = cJSON_GetArraySize(arr);
+        const cJSON *el = NULL;
+        cJSON_ArrayForEach(el, arr) {
+            if (!cJSON_IsObject(el))
+                continue;
+
+            Release rel;
+            memset(&rel, 0, sizeof(rel));
+
+            int trc = json_dup_nonempty_str(el, "tag_name", &rel.tag_name);
+            if (trc < 0) {
+                cJSON_Delete(arr);
+                return 1;
+            }
+            if (trc == 0)
+                continue;
+
+            if (release_list_find_by_tag(out, rel.tag_name) != NULL) {
+                release_free(&rel);
+                continue;
+            }
+
+            rel.has_id = json_get_u64(el, "id", &rel.id);
+            rel.prerelease = json_get_bool(el, "prerelease");
+            rel.draft = json_get_bool(el, "draft");
+
+            if (json_dup_str_or_empty(el, "name", &rel.name) != 0 ||
+                json_dup_str_or_empty(el, "body", &rel.body) != 0) {
+                release_free(&rel);
+                cJSON_Delete(arr);
+                return 1;
+            }
+
+            const cJSON *assets = cJSON_GetObjectItemCaseSensitive(el, "assets");
+            if (is_github && rel.has_id && cJSON_IsArray(assets) &&
+                cJSON_GetArraySize(assets) >= per_page) {
+                int arc = fetch_github_release_assets(
+                    bearer_token, user, repo, rel.id, is_github_src, &rel);
+                if (arc != 0) {
+                    release_free(&rel);
+                    cJSON_Delete(arr);
+                    return arc;
+                }
+            } else if (cJSON_IsArray(assets)) {
+                const cJSON *a = NULL;
+                cJSON_ArrayForEach(a, assets) {
+                    if (parse_and_add_asset(a, is_github_src, &rel) != 0) {
+                        release_free(&rel);
+                        cJSON_Delete(arr);
+                        return 1;
+                    }
+                }
+            }
+
+            if (release_list_push(out, &rel) != 0) {
+                release_free(&rel);
+                cJSON_Delete(arr);
+                return 1;
+            }
+        }
+        cJSON_Delete(arr);
+
+        if (count < per_page)
+            return 0;
+    }
+
+    fprintf(stderr, "Exceeded release pagination limit for %s/%s\n", user,
+            repo);
+    return 1;
+}
+
+/* Matches GitHub destination assets by label first (preserving original source
+ * names that GitHub normalizes in `name`), falling back to `name` only when
+ * `label` is absent/empty. */
+static const ReleaseAsset *find_matching_dst_asset(const Release *dst_rel,
+                                                   const char *src_name) {
+    for (size_t i = 0; i < dst_rel->asset_count; i++) {
+        const ReleaseAsset *da = &dst_rel->assets[i];
+        if (da->label && da->label[0] != '\0' &&
+            strcmp(da->label, src_name) == 0) {
+            return da;
+        }
+    }
+    for (size_t i = 0; i < dst_rel->asset_count; i++) {
+        const ReleaseAsset *da = &dst_rel->assets[i];
+        if ((!da->label || da->label[0] == '\0') &&
+            strcmp(da->name, src_name) == 0) {
+            return da;
+        }
+    }
+    return NULL;
+}
+
+static int sync_release_asset(CURL *esc_curl, const char *pat,
+                              const char *gh_user, const char *gh_repo,
+                              const char *tag_name, uint64_t dst_rel_id,
+                              const ReleaseAsset *sa, const ReleaseAsset *da) {
+    if (sa->has_size && sa->size >= MAX_ASSET_BYTES) {
+        fprintf(stderr,
+                "warning: skipping oversized asset '%s' in release '%s' "
+                "(%" PRIu64 " bytes)\n",
+                sa->name, tag_name, sa->size);
+        return 0;
+    }
+
+    if (da && sa->has_size && da->has_size && da->size == sa->size) {
+        printf("  Asset '%s' already up to date (%" PRIu64 " bytes).\n",
+               sa->name, sa->size);
+        return 0;
+    }
+
+    if (!sa->download_url ||
+        (!starts_with(sa->download_url, "https://") &&
+         !starts_with(sa->download_url, "http://"))) {
+        fprintf(stderr,
+                "warning: skipping asset '%s' in release '%s' (missing or "
+                "unsupported download URL)\n",
+                sa->name, tag_name);
+        return 0;
+    }
+
+    size_t name_len = strlen(sa->name);
+    if (name_len > (size_t)INT_MAX) {
+        fprintf(stderr, "Asset name too long in release '%s'\n", tag_name);
+        return 1;
+    }
+
+    int rc = 1;
+    FILE *fp = NULL;
+    char *enc = NULL;
+    StrBuf del_url, upload_url;
+    sb_init(&del_url);
+    sb_init(&upload_url);
+    HttpResponse resp = {0, {0}};
+
+    char tmp_tmpl[] = "/tmp/mirror-asset-XXXXXX";
+    int fd = mkstemp(tmp_tmpl);
+    if (fd < 0) {
+        fprintf(stderr, "mkstemp failed: %s\n", strerror(errno));
+        goto cleanup;
+    }
+    /* Unlink immediately so storage is reclaimed even on abrupt termination. */
+    if (unlink(tmp_tmpl) != 0) {
+        fprintf(stderr, "unlink(%s) failed: %s\n", tmp_tmpl, strerror(errno));
+        close(fd);
+        goto cleanup;
+    }
+    fp = fdopen(fd, "w+b");
+    if (!fp) {
+        fprintf(stderr, "fdopen failed: %s\n", strerror(errno));
+        close(fd);
+        goto cleanup;
+    }
+
+    uint64_t dl_bytes = 0;
+    const char *dl_token = sa->use_github_auth ? pat : NULL;
+    const char *dl_accept =
+        sa->use_github_auth ? "Accept: application/octet-stream" : NULL;
+
+    int drc = http_download_to_fp(sa->download_url, dl_token, dl_accept, fp,
+                                  MAX_ASSET_BYTES - 1ULL, &dl_bytes, &resp);
+    if (drc == ERR_TOO_LARGE) {
+        fprintf(stderr,
+                "warning: skipping oversized asset '%s' in release '%s'\n",
+                sa->name, tag_name);
+        rc = 0;
+        goto cleanup;
+    }
+    if (drc != 0) {
+        rc = drc;
+        goto cleanup;
+    }
+    if (resp.status < 200 || resp.status >= 300) {
+        fprintf(stderr,
+                "Failed to download asset '%s' for release '%s' (HTTP %ld)\n",
+                sa->name, tag_name, resp.status);
+        log_http_body(&resp);
+        rc = is_transient_http_status(resp.status) ? EXIT_TEMPFAIL : 1;
+        goto cleanup;
+    }
+    sb_free(&resp.body);
+
+    /* Guard against stale source metadata reporting a different size. */
+    if (da && da->has_size && da->size == dl_bytes) {
+        printf("  Asset '%s' already up to date (%" PRIu64 " bytes).\n",
+               sa->name, dl_bytes);
+        rc = 0;
+        goto cleanup;
+    }
+
+    /* Delete the existing destination asset only after downloading the new one. */
+    if (da) {
+        if (!da->has_id) {
+            fprintf(stderr,
+                    "Destination asset '%s' in release '%s' missing ID\n",
+                    sa->name, tag_name);
+            goto cleanup;
+        }
+        char id_buf[32];
+        snprintf(id_buf, sizeof(id_buf), "%" PRIu64, da->id);
+        if (sb_append_cstr(&del_url, "https://api.github.com/repos/") != 0 ||
+            sb_append_cstr(&del_url, gh_user) != 0 ||
+            sb_append_cstr(&del_url, "/") != 0 ||
+            sb_append_cstr(&del_url, gh_repo) != 0 ||
+            sb_append_cstr(&del_url, "/releases/assets/") != 0 ||
+            sb_append_cstr(&del_url, id_buf) != 0) {
+            goto cleanup;
+        }
+
+        int hrc = http_request("DELETE", del_url.data, pat, NULL, true, &resp);
+        if (hrc != 0) {
+            rc = hrc;
+            goto cleanup;
+        }
+        if (resp.status != 204 && resp.status != 200) {
+            fprintf(stderr,
+                    "Failed to delete stale asset '%s' in release '%s' "
+                    "(HTTP %ld)\n",
+                    sa->name, tag_name, resp.status);
+            log_http_body(&resp);
+            rc = is_transient_http_status(resp.status) ? EXIT_TEMPFAIL : 1;
+            goto cleanup;
+        }
+        sb_free(&resp.body);
+    }
+
+    if (fseeko(fp, 0, SEEK_SET) != 0) {
+        fprintf(stderr, "fseeko failed: %s\n", strerror(errno));
+        goto cleanup;
+    }
+
+    enc = curl_easy_escape(esc_curl, sa->name, (int)name_len);
+    if (!enc) {
+        fprintf(stderr, "Out of memory\n");
+        goto cleanup;
+    }
+
+    char rel_id_buf[32];
+    snprintf(rel_id_buf, sizeof(rel_id_buf), "%" PRIu64, dst_rel_id);
+    if (sb_append_cstr(&upload_url, "https://uploads.github.com/repos/") != 0 ||
+        sb_append_cstr(&upload_url, gh_user) != 0 ||
+        sb_append_cstr(&upload_url, "/") != 0 ||
+        sb_append_cstr(&upload_url, gh_repo) != 0 ||
+        sb_append_cstr(&upload_url, "/releases/") != 0 ||
+        sb_append_cstr(&upload_url, rel_id_buf) != 0 ||
+        sb_append_cstr(&upload_url, "/assets?name=") != 0 ||
+        sb_append_cstr(&upload_url, enc) != 0 ||
+        sb_append_cstr(&upload_url, "&label=") != 0 ||
+        sb_append_cstr(&upload_url, enc) != 0) {
+        goto cleanup;
+    }
+
+    int urc = http_upload_from_fp(upload_url.data, pat, fp, dl_bytes, &resp);
+    if (urc == ERR_TOO_LARGE) {
+        fprintf(stderr,
+                "warning: skipping oversized asset '%s' in release '%s'\n",
+                sa->name, tag_name);
+        rc = 0;
+        goto cleanup;
+    }
+    if (urc != 0) {
+        rc = urc;
+        goto cleanup;
+    }
+    if (resp.status != 200 && resp.status != 201) {
+        fprintf(stderr,
+                "Failed to upload asset '%s' for release '%s' (HTTP %ld)\n",
+                sa->name, tag_name, resp.status);
+        log_http_body(&resp);
+        rc = is_transient_http_status(resp.status) ? EXIT_TEMPFAIL : 1;
+        goto cleanup;
+    }
+
+    printf("  Uploaded asset '%s' (%" PRIu64 " bytes).\n", sa->name, dl_bytes);
+    rc = 0;
+
+cleanup:
+    sb_free(&resp.body);
+    sb_free(&upload_url);
+    sb_free(&del_url);
+    if (enc)
+        curl_free(enc);
+    if (fp)
+        fclose(fp);
+    return rc;
+}
+
+static int cmd_push_releases(int argc, char **argv) {
+    const char *src_url = NULL;
+    const char *platform = NULL;
+    const char *user_opt = NULL;
+    const char *repo_opt = NULL;
+
+    for (int i = 0; i < argc; i++) {
+        const char *val = NULL;
+        if (match_opt(argc, argv, &i, "--source", &val)) {
+            if (!val)
+                return 1;
+            src_url = val;
+        } else if (match_opt(argc, argv, &i, "--platform", &val)) {
+            if (!val)
+                return 1;
+            platform = val;
+        } else if (match_opt(argc, argv, &i, "--user", &val)) {
+            if (!val)
+                return 1;
+            user_opt = val;
+        } else if (match_opt(argc, argv, &i, "--repo", &val) ||
+                   match_opt(argc, argv, &i, "--repository", &val) ||
+                   match_opt(argc, argv, &i, "--project", &val)) {
+            if (!val)
+                return 1;
+            repo_opt = val;
+        } else if (argv[i][0] == '-') {
+            fprintf(stderr, "Unknown option: %s\n", argv[i]);
+            return 1;
+        } else if (!src_url) {
+            src_url = argv[i];
+        } else {
+            usage();
+            return 1;
+        }
+    }
+
+    if (!src_url || !platform) {
+        usage();
+        return 1;
+    }
+
+    if (strcmp(platform, "git") == 0) {
+        printf("Platform 'git' does not support releases; skipping.\n");
+        return 0;
+    }
+
+    bool is_github_src = (strcmp(platform, "github") == 0);
+    if (!is_github_src && strcmp(platform, "forgejo") != 0 &&
+        strcmp(platform, "gitea") != 0) {
+        fprintf(stderr,
+                "Unsupported platform '%s' (expected: forgejo, gitea, github, "
+                "git)\n",
+                platform);
+        return 1;
+    }
+
+    const char *pat = getenv("GH_PAT");
+    if (!pat || pat[0] == '\0') {
+        fprintf(stderr, "GH_PAT must be set\n");
+        return 1;
+    }
+
+    char *stdin_user = NULL;
+    char *stdin_repo = NULL;
+    if ((!user_opt || !repo_opt) && !isatty(STDIN_FILENO)) {
+        if (parse_kv_stdin(&stdin_user, &stdin_repo, NULL) != 0) {
+            free(stdin_user);
+            free(stdin_repo);
+            return 1;
+        }
+    }
+
+    ParsedUrl parsed = {0};
+    int prc = parse_git_url(src_url, &parsed);
+    if (prc == ERR_OOM) {
+        free(stdin_user);
+        free(stdin_repo);
+        return 1;
+    }
+    if (prc != 0) {
+        fprintf(stderr, "Invalid source URL for %s API: %s\n", platform,
+                src_url);
+        free(stdin_user);
+        free(stdin_repo);
+        return 1;
+    }
+
+    const char *gh_user =
+        user_opt ? user_opt : (stdin_user ? stdin_user : parsed.user);
+    const char *gh_repo =
+        repo_opt ? repo_opt : (stdin_repo ? stdin_repo : parsed.repo);
+
+    int rc = 1;
+    bool curl_inited = false;
+    CURL *esc_curl = NULL;
+    ReleaseList src_rels = {0};
+    ReleaseList dst_rels = {0};
+
+    if (!is_valid_segment(gh_user) || !is_valid_segment(gh_repo)) {
+        fprintf(stderr, "Missing or invalid target GitHub user/repository\n");
+        goto cleanup;
+    }
+
+    if (curl_global_init(CURL_GLOBAL_DEFAULT) != 0) {
+        fprintf(stderr, "curl_global_init failed\n");
+        goto cleanup;
+    }
+    curl_inited = true;
+
+    esc_curl = curl_easy_init();
+    if (!esc_curl) {
+        fprintf(stderr, "curl_easy_init failed\n");
+        goto cleanup;
+    }
+
+    rc = fetch_releases_all(parsed.origin, parsed.user, parsed.repo,
+                            is_github_src ? pat : NULL, is_github_src,
+                            is_github_src, &src_rels);
+    if (rc != 0)
+        goto cleanup;
+
+    if (src_rels.count == 0) {
+        printf("No releases found on source.\n");
+        rc = 0;
+        goto cleanup;
+    }
+
+    rc = fetch_releases_all(NULL, gh_user, gh_repo, pat, true, false, &dst_rels);
+    if (rc != 0)
+        goto cleanup;
+
+    /* Iterate oldest-to-newest so created releases preserve chronological order. */
+    for (size_t i = src_rels.count; i-- > 0;) {
+        const Release *sr = &src_rels.items[i];
+        const Release *dr = release_list_find_by_tag(&dst_rels, sr->tag_name);
+        uint64_t dst_rel_id = 0;
+
+        if (!dr) {
+            printf("Creating release %s on GitHub...\n", sr->tag_name);
+            fflush(stdout);
+
+            char *payload = build_release_payload(sr);
+            if (!payload) {
+                rc = 1;
+                goto cleanup;
+            }
+
+            StrBuf create_url;
+            sb_init(&create_url);
+            if (sb_append_cstr(&create_url, "https://api.github.com/repos/") !=
+                    0 ||
+                sb_append_cstr(&create_url, gh_user) != 0 ||
+                sb_append_cstr(&create_url, "/") != 0 ||
+                sb_append_cstr(&create_url, gh_repo) != 0 ||
+                sb_append_cstr(&create_url, "/releases") != 0) {
+                sb_free(&create_url);
+                cJSON_free(payload);
+                rc = 1;
+                goto cleanup;
+            }
+
+            HttpResponse resp = {0, {0}};
+            int hrc = http_request("POST", create_url.data, pat, payload, true,
+                                   &resp);
+            sb_free(&create_url);
+            cJSON_free(payload);
+            if (hrc != 0) {
+                rc = hrc;
+                goto cleanup;
+            }
+            if (resp.status != 200 && resp.status != 201) {
+                fprintf(stderr, "Failed to create release '%s' (HTTP %ld)\n",
+                        sr->tag_name, resp.status);
+                log_http_body(&resp);
+                sb_free(&resp.body);
+                rc = is_transient_http_status(resp.status) ? EXIT_TEMPFAIL : 1;
+                goto cleanup;
+            }
+
+            cJSON *created = parse_json_buf(&resp.body);
+            sb_free(&resp.body);
+            if (!cJSON_IsObject(created) ||
+                !json_get_u64(created, "id", &dst_rel_id)) {
+                cJSON_Delete(created);
+                fprintf(stderr,
+                        "Failed to read ID of newly created release '%s'\n",
+                        sr->tag_name);
+                rc = 1;
+                goto cleanup;
+            }
+            cJSON_Delete(created);
+        } else {
+            if (!dr->has_id) {
+                fprintf(stderr,
+                        "warning: skipping destination release '%s' (missing ID)\n",
+                        sr->tag_name);
+                continue;
+            }
+            dst_rel_id = dr->id;
+
+            bool needs_patch = (strcmp(sr->name, dr->name) != 0 ||
+                                strcmp(sr->body, dr->body) != 0 ||
+                                sr->prerelease != dr->prerelease ||
+                                sr->draft != dr->draft);
+            if (needs_patch) {
+                printf("Updating release %s metadata on GitHub...\n",
+                       sr->tag_name);
+                fflush(stdout);
+
+                char *payload = build_release_payload(sr);
+                if (!payload) {
+                    rc = 1;
+                    goto cleanup;
+                }
+
+                char id_buf[32];
+                snprintf(id_buf, sizeof(id_buf), "%" PRIu64, dst_rel_id);
+                StrBuf patch_url;
+                sb_init(&patch_url);
+                if (sb_append_cstr(&patch_url,
+                                   "https://api.github.com/repos/") != 0 ||
+                    sb_append_cstr(&patch_url, gh_user) != 0 ||
+                    sb_append_cstr(&patch_url, "/") != 0 ||
+                    sb_append_cstr(&patch_url, gh_repo) != 0 ||
+                    sb_append_cstr(&patch_url, "/releases/") != 0 ||
+                    sb_append_cstr(&patch_url, id_buf) != 0) {
+                    sb_free(&patch_url);
+                    cJSON_free(payload);
+                    rc = 1;
+                    goto cleanup;
+                }
+
+                HttpResponse resp = {0, {0}};
+                int hrc = http_request("PATCH", patch_url.data, pat, payload,
+                                       true, &resp);
+                sb_free(&patch_url);
+                cJSON_free(payload);
+                if (hrc != 0) {
+                    rc = hrc;
+                    goto cleanup;
+                }
+                if (resp.status != 200) {
+                    fprintf(stderr,
+                            "Failed to update release '%s' (HTTP %ld)\n",
+                            sr->tag_name, resp.status);
+                    log_http_body(&resp);
+                    sb_free(&resp.body);
+                    rc = is_transient_http_status(resp.status) ? EXIT_TEMPFAIL
+                                                               : 1;
+                    goto cleanup;
+                }
+                sb_free(&resp.body);
+            } else {
+                printf("Release %s metadata up to date.\n", sr->tag_name);
+            }
+        }
+
+        for (size_t j = 0; j < sr->asset_count; j++) {
+            const ReleaseAsset *sa = &sr->assets[j];
+            const ReleaseAsset *da =
+                dr ? find_matching_dst_asset(dr, sa->name) : NULL;
+            fflush(stdout);
+            int arc = sync_release_asset(esc_curl, pat, gh_user, gh_repo,
+                                         sr->tag_name, dst_rel_id, sa, da);
+            if (arc != 0) {
+                rc = arc;
+                goto cleanup;
+            }
+        }
+    }
+
+    printf("Releases synced (%zu checked)!\n", src_rels.count);
+    rc = 0;
+
+cleanup:
+    release_list_free(&dst_rels);
+    release_list_free(&src_rels);
+    if (esc_curl)
+        curl_easy_cleanup(esc_curl);
+    if (curl_inited)
+        curl_global_cleanup();
+    free_parsed_url(&parsed);
+    free(stdin_user);
+    free(stdin_repo);
+    return rc;
+}
+
 static int cmd_mirror(void) {
     glob_t g;
     memset(&g, 0, sizeof(g));
@@ -2117,6 +3349,9 @@ int main(int argc, char **argv) {
         }
         if (strcmp(argv[1], "metadata") == 0) {
             return cmd_push_metadata(argc - 2, argv + 2);
+        }
+        if (strcmp(argv[1], "releases") == 0) {
+            return cmd_push_releases(argc - 2, argv + 2);
         }
         usage();
         return 1;

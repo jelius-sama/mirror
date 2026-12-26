@@ -13,3 +13,4 @@ REPO_OUT="$(github repo "$SRC_URL")"
 printf '%s\n' "$REPO_OUT" | retry github create
 printf '%s\n' "$REPO_OUT" | retry --any push repo --source "$SRC_URL"
 printf '%s\n' "$REPO_OUT" | retry push metadata --source "$SRC_URL" --platform "$PLATFORM"
+printf '%s\n' "$REPO_OUT" | retry push releases --source "$SRC_URL" --platform "$PLATFORM"
