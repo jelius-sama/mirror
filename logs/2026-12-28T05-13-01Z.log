@@ -1,0 +1,590 @@
+﻿2026-12-28T05:10:52.3272155Z Current runner version: '2.338.2'
+2026-12-28T05:10:52.3301318Z ##[group]Runner Image Provisioner
+2026-12-28T05:10:52.3302161Z Hosted Compute Agent
+2026-12-28T05:10:52.3302652Z Version: 20261207.648
+2026-12-28T05:10:52.3303202Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-28T05:10:52.3303841Z Build Date: 2026-12-07T12:11:09Z
+2026-12-28T05:10:52.3304405Z Worker ID: {e928aff4-b1f0-42ae-ae01-fb7c64da540e}
+2026-12-28T05:10:52.3305063Z Region: eastus
+2026-12-28T05:10:52.3305544Z Cloud: Azure
+2026-12-28T05:10:52.3306011Z ##[endgroup]
+2026-12-28T05:10:52.3307895Z ##[group]Operating System
+2026-12-28T05:10:52.3308676Z Ubuntu
+2026-12-28T05:10:52.3309440Z 26.04.1
+2026-12-28T05:10:52.3310076Z LTS
+2026-12-28T05:10:52.3310688Z ##[endgroup]
+2026-12-28T05:10:52.3311557Z ##[group]Runner Image
+2026-12-28T05:10:52.3312310Z Image: ubuntu-26.04
+2026-12-28T05:10:52.3313066Z Version: 20261214.36.1
+2026-12-28T05:10:52.3314619Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-28T05:10:52.3316777Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-28T05:10:52.3318029Z ##[endgroup]
+2026-12-28T05:10:52.3319574Z ##[group]GITHUB_TOKEN Permissions
+2026-12-28T05:10:52.3321793Z Actions: read
+2026-12-28T05:10:52.3322679Z Contents: write
+2026-12-28T05:10:52.3323368Z Metadata: read
+2026-12-28T05:10:52.3324209Z ##[endgroup]
+2026-12-28T05:10:52.3327088Z Secret source: Actions
+2026-12-28T05:10:52.3328772Z Cache mode: write
+2026-12-28T05:10:52.3330294Z Prepare workflow directory
+2026-12-28T05:10:52.3706791Z Prepare all required actions
+2026-12-28T05:10:52.3789793Z Getting action download info
+2026-12-28T05:10:52.6482750Z Download action repository 'actions/checkout@v5' (SHA:fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09)
+2026-12-28T05:10:52.8297242Z Complete job name: mirror
+2026-12-28T05:10:52.9110788Z ##[group]Run actions/checkout@v5
+2026-12-28T05:10:52.9111455Z with:
+2026-12-28T05:10:52.9111823Z   fetch-depth: 1
+2026-12-28T05:10:52.9112239Z   repository: jelius-sama/mirror
+2026-12-28T05:10:52.9115520Z   token: ***
+2026-12-28T05:10:52.9115887Z   ssh-strict: true
+2026-12-28T05:10:52.9116405Z   ssh-user: git
+2026-12-28T05:10:52.9116778Z   persist-credentials: true
+2026-12-28T05:10:52.9117178Z   clean: true
+2026-12-28T05:10:52.9117548Z   sparse-checkout-cone-mode: true
+2026-12-28T05:10:52.9117974Z   fetch-tags: false
+2026-12-28T05:10:52.9118347Z   show-progress: true
+2026-12-28T05:10:52.9118726Z   lfs: false
+2026-12-28T05:10:52.9119068Z   submodules: false
+2026-12-28T05:10:52.9119440Z   set-safe-directory: true
+2026-12-28T05:10:52.9119854Z   allow-unsafe-pr-checkout: false
+2026-12-28T05:10:52.9120438Z ##[endgroup]
+2026-12-28T05:10:53.0000711Z Syncing repository: jelius-sama/mirror
+2026-12-28T05:10:53.0002655Z ##[group]Getting Git version info
+2026-12-28T05:10:53.0003559Z Working directory is '/home/runner/work/mirror/mirror'
+2026-12-28T05:10:53.0004827Z [command]/usr/bin/git version
+2026-12-28T05:10:53.0005477Z git version 2.56.1
+2026-12-28T05:10:53.0007605Z ##[endgroup]
+2026-12-28T05:10:53.0012350Z Temporarily overriding HOME='/home/runner/work/_temp/5e64b85d-2696-41e2-906c-75602494592b' before making global git config changes
+2026-12-28T05:10:53.0014074Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-28T05:10:53.0015459Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/mirror/mirror
+2026-12-28T05:10:53.0068527Z Deleting the contents of '/home/runner/work/mirror/mirror'
+2026-12-28T05:10:53.0071393Z ##[group]Initializing the repository
+2026-12-28T05:10:53.0074960Z [command]/usr/bin/git init /home/runner/work/mirror/mirror
+2026-12-28T05:10:53.0197763Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-28T05:10:53.0199328Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-28T05:10:53.0200624Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-28T05:10:53.0202274Z hint: call:
+2026-12-28T05:10:53.0202948Z hint:
+2026-12-28T05:10:53.0203722Z hint: 	git config --global init.defaultBranch <name>
+2026-12-28T05:10:53.0204650Z hint:
+2026-12-28T05:10:53.0205525Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-28T05:10:53.0206963Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-28T05:10:53.0208069Z hint:
+2026-12-28T05:10:53.0208729Z hint: 	git branch -m <name>
+2026-12-28T05:10:53.0209474Z hint:
+2026-12-28T05:10:53.0210505Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-28T05:10:53.0212087Z Initialized empty Git repository in /home/runner/work/mirror/mirror/.git/
+2026-12-28T05:10:53.0222079Z [command]/usr/bin/git remote add origin https://github.com/jelius-sama/mirror
+2026-12-28T05:10:53.0274669Z ##[endgroup]
+2026-12-28T05:10:53.0275719Z ##[group]Disabling automatic garbage collection
+2026-12-28T05:10:53.0278699Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-28T05:10:53.0320182Z ##[endgroup]
+2026-12-28T05:10:53.0321085Z ##[group]Setting up auth
+2026-12-28T05:10:53.0322005Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-28T05:10:53.0359333Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-28T05:10:53.0786701Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-28T05:10:53.0825286Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-28T05:10:53.1061800Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-28T05:10:53.1089537Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-28T05:10:53.1317270Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-28T05:10:53.1351437Z ##[endgroup]
+2026-12-28T05:10:53.1352126Z ##[group]Fetching the repository
+2026-12-28T05:10:53.1358703Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +bfdc2356ebbe4363451abbe799e562d5629a0aa5:refs/remotes/origin/main
+2026-12-28T05:10:53.3304789Z From https://github.com/jelius-sama/mirror
+2026-12-28T05:10:53.3306358Z  * [new ref]         bfdc2356ebbe4363451abbe799e562d5629a0aa5 -> origin/main
+2026-12-28T05:10:53.3310075Z ##[endgroup]
+2026-12-28T05:10:53.3310963Z ##[group]Determining the checkout info
+2026-12-28T05:10:53.3313156Z ##[endgroup]
+2026-12-28T05:10:53.3320334Z [command]/usr/bin/git sparse-checkout disable
+2026-12-28T05:10:53.3377020Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-28T05:10:53.3408594Z ##[group]Checking out the ref
+2026-12-28T05:10:53.3413545Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-28T05:10:53.3503710Z Switched to a new branch 'main'
+2026-12-28T05:10:53.3509803Z branch 'main' set up to track 'origin/main'.
+2026-12-28T05:10:53.3515371Z ##[endgroup]
+2026-12-28T05:10:53.3561694Z [command]/usr/bin/git log -1 --format=%H
+2026-12-28T05:10:53.3584823Z bfdc2356ebbe4363451abbe799e562d5629a0aa5
+2026-12-28T05:10:53.3802962Z ##[group]Run sudo apt-get update
+2026-12-28T05:10:53.3803846Z [36;1msudo apt-get update[0m
+2026-12-28T05:10:53.3804862Z [36;1msudo apt-get install -y libcurl4-openssl-dev libcjson-dev git-lfs[0m
+2026-12-28T05:10:53.3844977Z shell: /usr/bin/bash -e {0}
+2026-12-28T05:10:53.3845705Z ##[endgroup]
+2026-12-28T05:10:53.4638166Z Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+2026-12-28T05:10:53.4930194Z Hit:2 http://azure.archive.ubuntu.com/ubuntu resolute InRelease
+2026-12-28T05:10:53.4950115Z Get:6 https://packages.microsoft.com/ubuntu/26.04/prod resolute InRelease [3964 B]
+2026-12-28T05:10:53.4953399Z Get:3 http://azure.archive.ubuntu.com/ubuntu resolute-updates InRelease [137 kB]
+2026-12-28T05:10:53.5017879Z Get:4 http://azure.archive.ubuntu.com/ubuntu resolute-backports InRelease [137 kB]
+2026-12-28T05:10:53.5031044Z Get:5 http://azure.archive.ubuntu.com/ubuntu resolute-security InRelease [137 kB]
+2026-12-28T05:10:53.5219484Z Get:7 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main amd64 Packages [247 kB]
+2026-12-28T05:10:53.5399604Z Get:8 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 Packages [1091 kB]
+2026-12-28T05:10:53.5443290Z Get:16 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main arm64 Packages [234 kB]
+2026-12-28T05:10:53.5507637Z Get:9 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main Translation-en [238 kB]
+2026-12-28T05:10:53.5574153Z Get:10 http://azure.archive.ubuntu.com/ubuntu resolute-updates/universe amd64v3 Packages [818 kB]
+2026-12-28T05:10:53.5597499Z Get:11 http://azure.archive.ubuntu.com/ubuntu resolute-updates/universe Translation-en [186 kB]
+2026-12-28T05:10:53.5611917Z Get:12 http://azure.archive.ubuntu.com/ubuntu resolute-updates/restricted amd64v3 Packages [790 kB]
+2026-12-28T05:10:53.5658703Z Get:13 http://azure.archive.ubuntu.com/ubuntu resolute-updates/restricted Translation-en [167 kB]
+2026-12-28T05:10:53.5677893Z Get:14 http://azure.archive.ubuntu.com/ubuntu resolute-updates/multiverse amd64v3 Packages [34.5 kB]
+2026-12-28T05:10:53.5691292Z Get:15 http://azure.archive.ubuntu.com/ubuntu resolute-updates/multiverse Translation-en [6780 B]
+2026-12-28T05:10:53.5787573Z Get:17 http://azure.archive.ubuntu.com/ubuntu resolute-security/main amd64v3 Packages [873 kB]
+2026-12-28T05:10:53.5813615Z Get:18 http://azure.archive.ubuntu.com/ubuntu resolute-security/main Translation-en [192 kB]
+2026-12-28T05:10:53.6303256Z Get:19 http://azure.archive.ubuntu.com/ubuntu resolute-security/universe amd64v3 Packages [628 kB]
+2026-12-28T05:10:53.6319640Z Get:20 http://azure.archive.ubuntu.com/ubuntu resolute-security/universe Translation-en [127 kB]
+2026-12-28T05:10:53.6337778Z Get:21 http://azure.archive.ubuntu.com/ubuntu resolute-security/restricted amd64v3 Packages [692 kB]
+2026-12-28T05:10:53.6372571Z Get:22 http://azure.archive.ubuntu.com/ubuntu resolute-security/restricted Translation-en [148 kB]
+2026-12-28T05:10:53.6387429Z Get:23 http://azure.archive.ubuntu.com/ubuntu resolute-security/multiverse amd64v3 Packages [44.6 kB]
+2026-12-28T05:10:53.6399176Z Get:24 http://azure.archive.ubuntu.com/ubuntu resolute-security/multiverse Translation-en [8320 B]
+2026-12-28T05:10:56.4788613Z Fetched 6940 kB in 0s (14.9 MB/s)
+2026-12-28T05:10:57.1442527Z Reading package lists...
+2026-12-28T05:10:57.1743130Z Reading package lists...
+2026-12-28T05:10:57.3557402Z Building dependency tree...
+2026-12-28T05:10:57.3563281Z Reading state information...
+2026-12-28T05:10:57.3886618Z git-lfs is already the newest version (3.8.1).
+2026-12-28T05:10:57.4567842Z Solving dependencies...
+2026-12-28T05:10:57.5399839Z The following additional packages will be installed:
+2026-12-28T05:10:57.5401061Z   comerr-dev curl krb5-locales krb5-multidev libbrotli-dev libcjson1
+2026-12-28T05:10:57.5402000Z   libcurl3t64-gnutls libcurl4t64 libevent-2.1-7t64 libgnutls-dane0t64
+2026-12-28T05:10:57.5403766Z   libgnutls-openssl27t64 libgnutls28-dev libgssapi-krb5-2 libgssrpc4t64
+2026-12-28T05:10:57.5408171Z   libidn2-dev libk5crypto3 libkadm5clnt-mit12 libkadm5srv-mit12 libkdb5-10t64
+2026-12-28T05:10:57.5408996Z   libkrb5-3 libkrb5-dev libkrb5support0 libldap-dev libnghttp2-dev
+2026-12-28T05:10:57.5409863Z   libp11-kit-dev libpsl-dev librtmp-dev libssh2-1-dev libtasn1-6-dev
+2026-12-28T05:10:57.5411943Z   libtasn1-doc libunbound8 nettle-dev
+2026-12-28T05:10:57.5422855Z Suggested packages:
+2026-12-28T05:10:57.5425018Z   doc-base krb5-doc libcurl4-doc libidn-dev dns-root-data gnutls-bin
+2026-12-28T05:10:57.5425617Z   gnutls-doc krb5-user libnghttp2-doc p11-kit-doc
+2026-12-28T05:10:57.5833686Z The following NEW packages will be installed:
+2026-12-28T05:10:57.5834907Z   comerr-dev krb5-multidev libbrotli-dev libcjson-dev libcjson1
+2026-12-28T05:10:57.5835563Z   libcurl4-openssl-dev libevent-2.1-7t64 libgnutls-dane0t64
+2026-12-28T05:10:57.5836202Z   libgnutls-openssl27t64 libgnutls28-dev libgssrpc4t64 libidn2-dev
+2026-12-28T05:10:57.5837041Z   libkadm5clnt-mit12 libkadm5srv-mit12 libkdb5-10t64 libkrb5-dev libldap-dev
+2026-12-28T05:10:57.5840210Z   libnghttp2-dev libp11-kit-dev libpsl-dev librtmp-dev libssh2-1-dev
+2026-12-28T05:10:57.5843366Z   libtasn1-6-dev libtasn1-doc libunbound8 nettle-dev
+2026-12-28T05:10:57.5846694Z The following packages will be upgraded:
+2026-12-28T05:10:57.5848386Z   curl krb5-locales libcurl3t64-gnutls libcurl4t64 libgssapi-krb5-2
+2026-12-28T05:10:57.5852539Z   libk5crypto3 libkrb5-3 libkrb5support0
+2026-12-28T05:10:57.6049118Z 8 upgraded, 26 newly installed, 0 to remove and 98 not upgraded.
+2026-12-28T05:10:57.6049803Z Need to get 7475 kB of archives.
+2026-12-28T05:10:57.6050641Z After this operation, 21.0 MB of additional disk space will be used.
+2026-12-28T05:10:57.6051571Z Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+2026-12-28T05:10:57.6373912Z Get:2 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 krb5-locales all 1.22.1-2ubuntu4.4 [15.3 kB]
+2026-12-28T05:10:57.6426949Z Get:3 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libgssapi-krb5-2 amd64 1.22.1-2ubuntu4.4 [148 kB]
+2026-12-28T05:10:57.6524085Z Get:4 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libkrb5-3 amd64 1.22.1-2ubuntu4.4 [362 kB]
+2026-12-28T05:10:57.6619827Z Get:5 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libkrb5support0 amd64 1.22.1-2ubuntu4.4 [35.3 kB]
+2026-12-28T05:10:57.6630867Z Get:6 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libk5crypto3 amd64 1.22.1-2ubuntu4.4 [83.2 kB]
+2026-12-28T05:10:57.6724337Z Get:7 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 curl amd64 8.18.0-1ubuntu2.9 [273 kB]
+2026-12-28T05:10:57.6825777Z Get:8 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libcurl4t64 amd64 8.18.0-1ubuntu2.9 [432 kB]
+2026-12-28T05:10:57.7423425Z Get:9 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 comerr-dev amd64 2.1-1.47.2-3ubuntu4 [44.6 kB]
+2026-12-28T05:10:57.8033152Z Get:10 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libgssrpc4t64 amd64 1.22.1-2ubuntu4.4 [58.6 kB]
+2026-12-28T05:10:57.8046103Z Get:11 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libkadm5clnt-mit12 amd64 1.22.1-2ubuntu4.4 [40.1 kB]
+2026-12-28T05:10:57.9246590Z Get:12 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libkdb5-10t64 amd64 1.22.1-2ubuntu4.4 [42.2 kB]
+2026-12-28T05:10:57.9269407Z Get:13 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libkadm5srv-mit12 amd64 1.22.1-2ubuntu4.4 [55.6 kB]
+2026-12-28T05:10:58.0440911Z Get:14 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 krb5-multidev amd64 1.22.1-2ubuntu4.4 [126 kB]
+2026-12-28T05:10:58.0937130Z Get:15 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libbrotli-dev amd64 1.2.0-3ubuntu0.1 [371 kB]
+2026-12-28T05:10:58.1015963Z Get:16 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libcjson1 amd64 1.7.19-2 [22.9 kB]
+2026-12-28T05:10:58.1040107Z Get:17 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libcjson-dev amd64 1.7.19-2 [19.6 kB]
+2026-12-28T05:10:58.1114491Z Get:18 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libcurl3t64-gnutls amd64 8.18.0-1ubuntu2.9 [423 kB]
+2026-12-28T05:10:58.1222900Z Get:19 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libidn2-dev amd64 2.3.8-4build1 [121 kB]
+2026-12-28T05:10:58.1746752Z Get:20 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libkrb5-dev amd64 1.22.1-2ubuntu4.4 [11.9 kB]
+2026-12-28T05:10:58.1755021Z Get:21 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libldap-dev amd64 2.6.13+dfsg-0ubuntu0.26.04.1 [317 kB]
+2026-12-28T05:10:58.1810039Z Get:22 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libnghttp2-dev amd64 1.68.0-2ubuntu0.3 [115 kB]
+2026-12-28T05:10:58.1835339Z Get:23 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libpsl-dev amd64 0.21.2-1.1build2 [78.7 kB]
+2026-12-28T05:10:58.1852218Z Get:24 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libevent-2.1-7t64 amd64 2.1.12-stable-10ubuntu0.3 [146 kB]
+2026-12-28T05:10:58.1910084Z Get:25 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libunbound8 amd64 1.24.2-1ubuntu2.4 [462 kB]
+2026-12-28T05:10:58.2018424Z Get:26 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libgnutls-dane0t64 amd64 3.8.12-2ubuntu1.1 [25.3 kB]
+2026-12-28T05:10:58.2132845Z Get:27 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libgnutls-openssl27t64 amd64 3.8.12-2ubuntu1.1 [25.5 kB]
+2026-12-28T05:10:58.2150971Z Get:28 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libp11-kit-dev amd64 0.26.2-2 [30.9 kB]
+2026-12-28T05:10:58.2160244Z Get:29 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libtasn1-6-dev amd64 4.21.0-2 [92.4 kB]
+2026-12-28T05:10:58.2237159Z Get:30 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 nettle-dev amd64 3.10.2-1 [1178 kB]
+2026-12-28T05:10:58.2439386Z Get:31 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libgnutls28-dev amd64 3.8.12-2ubuntu1.1 [1110 kB]
+2026-12-28T05:10:58.2640297Z Get:32 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 librtmp-dev amd64 2.4+20151223.gitfa8646d.1-3 [69.4 kB]
+2026-12-28T05:10:58.2737486Z Get:33 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libssh2-1-dev amd64 1.11.1-1ubuntu0.26.04.4 [284 kB]
+2026-12-28T05:10:58.2836354Z Get:34 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libcurl4-openssl-dev amd64 8.18.0-1ubuntu2.9 [547 kB]
+2026-12-28T05:10:58.3032316Z Get:35 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libtasn1-doc all 4.21.0-2 [310 kB]
+2026-12-28T05:10:58.7176532Z Fetched 7475 kB in 1s (10.4 MB/s)
+2026-12-28T05:10:59.0563900Z (Reading database ... 
+2026-12-28T05:10:59.0564262Z (Reading database ... 5%
+2026-12-28T05:10:59.0564551Z (Reading database ... 10%
+2026-12-28T05:10:59.0564752Z (Reading database ... 15%
+2026-12-28T05:10:59.0565391Z (Reading database ... 20%
+2026-12-28T05:10:59.0565679Z (Reading database ... 25%
+2026-12-28T05:10:59.0565876Z (Reading database ... 30%
+2026-12-28T05:10:59.0566057Z (Reading database ... 35%
+2026-12-28T05:10:59.0566384Z (Reading database ... 40%
+2026-12-28T05:10:59.0566674Z (Reading database ... 45%
+2026-12-28T05:10:59.0566888Z (Reading database ... 50%
+2026-12-28T05:10:59.1482817Z (Reading database ... 55%
+2026-12-28T05:10:59.2343626Z (Reading database ... 60%
+2026-12-28T05:10:59.2779345Z (Reading database ... 65%
+2026-12-28T05:10:59.3124979Z (Reading database ... 70%
+2026-12-28T05:10:59.3701601Z (Reading database ... 75%
+2026-12-28T05:10:59.4666660Z (Reading database ... 80%
+2026-12-28T05:10:59.5629747Z (Reading database ... 85%
+2026-12-28T05:10:59.7187580Z (Reading database ... 90%
+2026-12-28T05:10:59.8596800Z (Reading database ... 95%
+2026-12-28T05:10:59.8597168Z (Reading database ... 100%
+2026-12-28T05:10:59.8597584Z (Reading database ... 214874 files and directories currently installed.)
+2026-12-28T05:10:59.8641778Z Preparing to unpack .../00-krb5-locales_1.22.1-2ubuntu4.4_all.deb ...
+2026-12-28T05:10:59.9347206Z Unpacking krb5-locales (1.22.1-2ubuntu4.4) over (1.22.1-2ubuntu4.3) ...
+2026-12-28T05:11:00.0316680Z Preparing to unpack .../01-libgssapi-krb5-2_1.22.1-2ubuntu4.4_amd64v3.deb ...
+2026-12-28T05:11:00.0724318Z Unpacking libgssapi-krb5-2:amd64 (1.22.1-2ubuntu4.4) over (1.22.1-2ubuntu4.3) ...
+2026-12-28T05:11:00.1351641Z Preparing to unpack .../02-libkrb5-3_1.22.1-2ubuntu4.4_amd64v3.deb ...
+2026-12-28T05:11:00.1453296Z Unpacking libkrb5-3:amd64 (1.22.1-2ubuntu4.4) over (1.22.1-2ubuntu4.3) ...
+2026-12-28T05:11:00.1847847Z Preparing to unpack .../03-libkrb5support0_1.22.1-2ubuntu4.4_amd64v3.deb ...
+2026-12-28T05:11:00.1870796Z Unpacking libkrb5support0:amd64 (1.22.1-2ubuntu4.4) over (1.22.1-2ubuntu4.3) ...
+2026-12-28T05:11:00.2221859Z Preparing to unpack .../04-libk5crypto3_1.22.1-2ubuntu4.4_amd64v3.deb ...
+2026-12-28T05:11:00.2274222Z Unpacking libk5crypto3:amd64 (1.22.1-2ubuntu4.4) over (1.22.1-2ubuntu4.3) ...
+2026-12-28T05:11:00.2607692Z Preparing to unpack .../05-curl_8.18.0-1ubuntu2.9_amd64v3.deb ...
+2026-12-28T05:11:00.2809370Z Unpacking curl (8.18.0-1ubuntu2.9) over (8.18.0-1ubuntu2.8) ...
+2026-12-28T05:11:00.3220574Z Preparing to unpack .../06-libcurl4t64_8.18.0-1ubuntu2.9_amd64v3.deb ...
+2026-12-28T05:11:00.3241622Z Unpacking libcurl4t64:amd64 (8.18.0-1ubuntu2.9) over (8.18.0-1ubuntu2.8) ...
+2026-12-28T05:11:00.3484196Z Selecting previously unselected package comerr-dev:amd64.
+2026-12-28T05:11:00.3605154Z Preparing to unpack .../07-comerr-dev_2.1-1.47.2-3ubuntu4_amd64v3.deb ...
+2026-12-28T05:11:00.3637470Z Unpacking comerr-dev:amd64 (2.1-1.47.2-3ubuntu4) ...
+2026-12-28T05:11:00.3898175Z Selecting previously unselected package libgssrpc4t64:amd64.
+2026-12-28T05:11:00.4029251Z Preparing to unpack .../08-libgssrpc4t64_1.22.1-2ubuntu4.4_amd64v3.deb ...
+2026-12-28T05:11:00.4036424Z Unpacking libgssrpc4t64:amd64 (1.22.1-2ubuntu4.4) ...
+2026-12-28T05:11:00.4234550Z Selecting previously unselected package libkadm5clnt-mit12:amd64.
+2026-12-28T05:11:00.4362120Z Preparing to unpack .../09-libkadm5clnt-mit12_1.22.1-2ubuntu4.4_amd64v3.deb ...
+2026-12-28T05:11:00.4369766Z Unpacking libkadm5clnt-mit12:amd64 (1.22.1-2ubuntu4.4) ...
+2026-12-28T05:11:00.4561708Z Selecting previously unselected package libkdb5-10t64:amd64.
+2026-12-28T05:11:00.4679983Z Preparing to unpack .../10-libkdb5-10t64_1.22.1-2ubuntu4.4_amd64v3.deb ...
+2026-12-28T05:11:00.4686619Z Unpacking libkdb5-10t64:amd64 (1.22.1-2ubuntu4.4) ...
+2026-12-28T05:11:00.4880066Z Selecting previously unselected package libkadm5srv-mit12:amd64.
+2026-12-28T05:11:00.4997856Z Preparing to unpack .../11-libkadm5srv-mit12_1.22.1-2ubuntu4.4_amd64v3.deb ...
+2026-12-28T05:11:00.5004658Z Unpacking libkadm5srv-mit12:amd64 (1.22.1-2ubuntu4.4) ...
+2026-12-28T05:11:00.5200610Z Selecting previously unselected package krb5-multidev:amd64.
+2026-12-28T05:11:00.5323689Z Preparing to unpack .../12-krb5-multidev_1.22.1-2ubuntu4.4_amd64v3.deb ...
+2026-12-28T05:11:00.5330620Z Unpacking krb5-multidev:amd64 (1.22.1-2ubuntu4.4) ...
+2026-12-28T05:11:00.5719785Z Selecting previously unselected package libbrotli-dev:amd64.
+2026-12-28T05:11:00.5850435Z Preparing to unpack .../13-libbrotli-dev_1.2.0-3ubuntu0.1_amd64v3.deb ...
+2026-12-28T05:11:00.5856603Z Unpacking libbrotli-dev:amd64 (1.2.0-3ubuntu0.1) ...
+2026-12-28T05:11:00.6108000Z Selecting previously unselected package libcjson1:amd64.
+2026-12-28T05:11:00.6241361Z Preparing to unpack .../14-libcjson1_1.7.19-2_amd64v3.deb ...
+2026-12-28T05:11:00.6249656Z Unpacking libcjson1:amd64 (1.7.19-2) ...
+2026-12-28T05:11:00.6440522Z Selecting previously unselected package libcjson-dev:amd64.
+2026-12-28T05:11:00.6561714Z Preparing to unpack .../15-libcjson-dev_1.7.19-2_amd64v3.deb ...
+2026-12-28T05:11:00.6568248Z Unpacking libcjson-dev:amd64 (1.7.19-2) ...
+2026-12-28T05:11:00.6891687Z Preparing to unpack .../16-libcurl3t64-gnutls_8.18.0-1ubuntu2.9_amd64v3.deb ...
+2026-12-28T05:11:00.6948983Z Unpacking libcurl3t64-gnutls:amd64 (8.18.0-1ubuntu2.9) over (8.18.0-1ubuntu2.8) ...
+2026-12-28T05:11:00.7197194Z Selecting previously unselected package libidn2-dev:amd64.
+2026-12-28T05:11:00.7323014Z Preparing to unpack .../17-libidn2-dev_2.3.8-4build1_amd64v3.deb ...
+2026-12-28T05:11:00.7329584Z Unpacking libidn2-dev:amd64 (2.3.8-4build1) ...
+2026-12-28T05:11:00.7581893Z Selecting previously unselected package libkrb5-dev:amd64.
+2026-12-28T05:11:00.7701718Z Preparing to unpack .../18-libkrb5-dev_1.22.1-2ubuntu4.4_amd64v3.deb ...
+2026-12-28T05:11:00.7708636Z Unpacking libkrb5-dev:amd64 (1.22.1-2ubuntu4.4) ...
+2026-12-28T05:11:00.7939908Z Selecting previously unselected package libldap-dev:amd64.
+2026-12-28T05:11:00.8060028Z Preparing to unpack .../19-libldap-dev_2.6.13+dfsg-0ubuntu0.26.04.1_amd64v3.deb ...
+2026-12-28T05:11:00.8067252Z Unpacking libldap-dev:amd64 (2.6.13+dfsg-0ubuntu0.26.04.1) ...
+2026-12-28T05:11:00.8480471Z Selecting previously unselected package libnghttp2-dev:amd64.
+2026-12-28T05:11:00.8611664Z Preparing to unpack .../20-libnghttp2-dev_1.68.0-2ubuntu0.3_amd64v3.deb ...
+2026-12-28T05:11:00.8618027Z Unpacking libnghttp2-dev:amd64 (1.68.0-2ubuntu0.3) ...
+2026-12-28T05:11:00.8813531Z Selecting previously unselected package libpsl-dev:amd64.
+2026-12-28T05:11:00.8934017Z Preparing to unpack .../21-libpsl-dev_0.21.2-1.1build2_amd64v3.deb ...
+2026-12-28T05:11:00.8941021Z Unpacking libpsl-dev:amd64 (0.21.2-1.1build2) ...
+2026-12-28T05:11:00.9155702Z Selecting previously unselected package libevent-2.1-7t64:amd64.
+2026-12-28T05:11:00.9277895Z Preparing to unpack .../22-libevent-2.1-7t64_2.1.12-stable-10ubuntu0.3_amd64v3.deb ...
+2026-12-28T05:11:00.9284450Z Unpacking libevent-2.1-7t64:amd64 (2.1.12-stable-10ubuntu0.3) ...
+2026-12-28T05:11:00.9485139Z Selecting previously unselected package libunbound8:amd64.
+2026-12-28T05:11:00.9604500Z Preparing to unpack .../23-libunbound8_1.24.2-1ubuntu2.4_amd64v3.deb ...
+2026-12-28T05:11:00.9611381Z Unpacking libunbound8:amd64 (1.24.2-1ubuntu2.4) ...
+2026-12-28T05:11:00.9837969Z Selecting previously unselected package libgnutls-dane0t64:amd64.
+2026-12-28T05:11:00.9956204Z Preparing to unpack .../24-libgnutls-dane0t64_3.8.12-2ubuntu1.1_amd64v3.deb ...
+2026-12-28T05:11:00.9963374Z Unpacking libgnutls-dane0t64:amd64 (3.8.12-2ubuntu1.1) ...
+2026-12-28T05:11:01.0163971Z Selecting previously unselected package libgnutls-openssl27t64:amd64.
+2026-12-28T05:11:01.0282592Z Preparing to unpack .../25-libgnutls-openssl27t64_3.8.12-2ubuntu1.1_amd64v3.deb ...
+2026-12-28T05:11:01.0289114Z Unpacking libgnutls-openssl27t64:amd64 (3.8.12-2ubuntu1.1) ...
+2026-12-28T05:11:01.0472120Z Selecting previously unselected package libp11-kit-dev:amd64.
+2026-12-28T05:11:01.0590997Z Preparing to unpack .../26-libp11-kit-dev_0.26.2-2_amd64v3.deb ...
+2026-12-28T05:11:01.0597802Z Unpacking libp11-kit-dev:amd64 (0.26.2-2) ...
+2026-12-28T05:11:01.0795830Z Selecting previously unselected package libtasn1-6-dev:amd64.
+2026-12-28T05:11:01.0917379Z Preparing to unpack .../27-libtasn1-6-dev_4.21.0-2_amd64v3.deb ...
+2026-12-28T05:11:01.0923094Z Unpacking libtasn1-6-dev:amd64 (4.21.0-2) ...
+2026-12-28T05:11:01.1154161Z Selecting previously unselected package nettle-dev:amd64.
+2026-12-28T05:11:01.1276694Z Preparing to unpack .../28-nettle-dev_3.10.2-1_amd64v3.deb ...
+2026-12-28T05:11:01.1283544Z Unpacking nettle-dev:amd64 (3.10.2-1) ...
+2026-12-28T05:11:01.1661664Z Selecting previously unselected package libgnutls28-dev:amd64.
+2026-12-28T05:11:01.1786917Z Preparing to unpack .../29-libgnutls28-dev_3.8.12-2ubuntu1.1_amd64v3.deb ...
+2026-12-28T05:11:01.1793767Z Unpacking libgnutls28-dev:amd64 (3.8.12-2ubuntu1.1) ...
+2026-12-28T05:11:01.2374605Z Selecting previously unselected package librtmp-dev:amd64.
+2026-12-28T05:11:01.2499538Z Preparing to unpack .../30-librtmp-dev_2.4+20151223.gitfa8646d.1-3_amd64v3.deb ...
+2026-12-28T05:11:01.2506189Z Unpacking librtmp-dev:amd64 (2.4+20151223.gitfa8646d.1-3) ...
+2026-12-28T05:11:01.2705298Z Selecting previously unselected package libssh2-1-dev:amd64.
+2026-12-28T05:11:01.2826018Z Preparing to unpack .../31-libssh2-1-dev_1.11.1-1ubuntu0.26.04.4_amd64v3.deb ...
+2026-12-28T05:11:01.2832964Z Unpacking libssh2-1-dev:amd64 (1.11.1-1ubuntu0.26.04.4) ...
+2026-12-28T05:11:01.3227746Z Selecting previously unselected package libcurl4-openssl-dev:amd64.
+2026-12-28T05:11:01.3353323Z Preparing to unpack .../32-libcurl4-openssl-dev_8.18.0-1ubuntu2.9_amd64v3.deb ...
+2026-12-28T05:11:01.3359563Z Unpacking libcurl4-openssl-dev:amd64 (8.18.0-1ubuntu2.9) ...
+2026-12-28T05:11:01.3688971Z Selecting previously unselected package libtasn1-doc.
+2026-12-28T05:11:01.3812137Z Preparing to unpack .../33-libtasn1-doc_4.21.0-2_all.deb ...
+2026-12-28T05:11:01.3828114Z Unpacking libtasn1-doc (4.21.0-2) ...
+2026-12-28T05:11:01.4421834Z Setting up libgnutls-openssl27t64:amd64 (3.8.12-2ubuntu1.1) ...
+2026-12-28T05:11:01.4441503Z Setting up libnghttp2-dev:amd64 (1.68.0-2ubuntu0.3) ...
+2026-12-28T05:11:01.4460047Z Setting up nettle-dev:amd64 (3.10.2-1) ...
+2026-12-28T05:11:01.4476839Z Setting up libtasn1-doc (4.21.0-2) ...
+2026-12-28T05:11:01.4492186Z Setting up libevent-2.1-7t64:amd64 (2.1.12-stable-10ubuntu0.3) ...
+2026-12-28T05:11:01.4508107Z Setting up krb5-locales (1.22.1-2ubuntu4.4) ...
+2026-12-28T05:11:01.4526745Z Setting up libcjson1:amd64 (1.7.19-2) ...
+2026-12-28T05:11:01.4543560Z Setting up libpsl-dev:amd64 (0.21.2-1.1build2) ...
+2026-12-28T05:11:01.4559554Z Setting up libkrb5support0:amd64 (1.22.1-2ubuntu4.4) ...
+2026-12-28T05:11:01.4576069Z Setting up libunbound8:amd64 (1.24.2-1ubuntu2.4) ...
+2026-12-28T05:11:01.4590807Z Setting up libgnutls-dane0t64:amd64 (3.8.12-2ubuntu1.1) ...
+2026-12-28T05:11:01.4607848Z Setting up libldap-dev:amd64 (2.6.13+dfsg-0ubuntu0.26.04.1) ...
+2026-12-28T05:11:01.4624023Z Setting up comerr-dev:amd64 (2.1-1.47.2-3ubuntu4) ...
+2026-12-28T05:11:01.4650528Z Setting up libk5crypto3:amd64 (1.22.1-2ubuntu4.4) ...
+2026-12-28T05:11:01.4667411Z Setting up libssh2-1-dev:amd64 (1.11.1-1ubuntu0.26.04.4) ...
+2026-12-28T05:11:01.4683240Z Setting up libidn2-dev:amd64 (2.3.8-4build1) ...
+2026-12-28T05:11:01.4708011Z Setting up libkrb5-3:amd64 (1.22.1-2ubuntu4.4) ...
+2026-12-28T05:11:01.4724650Z Setting up libtasn1-6-dev:amd64 (4.21.0-2) ...
+2026-12-28T05:11:01.4739543Z Setting up libbrotli-dev:amd64 (1.2.0-3ubuntu0.1) ...
+2026-12-28T05:11:01.4929100Z Setting up libp11-kit-dev:amd64 (0.26.2-2) ...
+2026-12-28T05:11:01.4946081Z Setting up libgnutls28-dev:amd64 (3.8.12-2ubuntu1.1) ...
+2026-12-28T05:11:01.4969159Z Setting up libcjson-dev:amd64 (1.7.19-2) ...
+2026-12-28T05:11:01.4985181Z Setting up librtmp-dev:amd64 (2.4+20151223.gitfa8646d.1-3) ...
+2026-12-28T05:11:01.5001419Z Setting up libgssapi-krb5-2:amd64 (1.22.1-2ubuntu4.4) ...
+2026-12-28T05:11:01.5051534Z Setting up libcurl4t64:amd64 (8.18.0-1ubuntu2.9) ...
+2026-12-28T05:11:01.5079101Z Setting up libcurl3t64-gnutls:amd64 (8.18.0-1ubuntu2.9) ...
+2026-12-28T05:11:01.5097054Z Setting up libgssrpc4t64:amd64 (1.22.1-2ubuntu4.4) ...
+2026-12-28T05:11:01.5114625Z Setting up curl (8.18.0-1ubuntu2.9) ...
+2026-12-28T05:11:01.5130268Z Setting up libkadm5clnt-mit12:amd64 (1.22.1-2ubuntu4.4) ...
+2026-12-28T05:11:01.5145814Z Setting up libkdb5-10t64:amd64 (1.22.1-2ubuntu4.4) ...
+2026-12-28T05:11:01.5161277Z Setting up libkadm5srv-mit12:amd64 (1.22.1-2ubuntu4.4) ...
+2026-12-28T05:11:01.5177703Z Setting up krb5-multidev:amd64 (1.22.1-2ubuntu4.4) ...
+2026-12-28T05:11:01.5193806Z Setting up libkrb5-dev:amd64 (1.22.1-2ubuntu4.4) ...
+2026-12-28T05:11:01.5209964Z Setting up libcurl4-openssl-dev:amd64 (8.18.0-1ubuntu2.9) ...
+2026-12-28T05:11:01.5230595Z Processing triggers for libc-bin (2.43-2ubuntu2.8) ...
+2026-12-28T05:11:01.7433200Z Processing triggers for man-db (2.13.1-1build1) ...
+2026-12-28T05:11:01.7454794Z Not building database; man-db/auto-update is not 'true'.
+2026-12-28T05:11:01.7465796Z Processing triggers for install-info (7.2-5ubuntu2) ...
+2026-12-28T05:11:02.4951156Z 
+2026-12-28T05:11:02.4951778Z Running kernel seems to be up-to-date.
+2026-12-28T05:11:02.4952074Z 
+2026-12-28T05:11:02.4952196Z Restarting services...
+2026-12-28T05:11:02.5187531Z  systemctl restart packagekit.service php8.5-fpm.service
+2026-12-28T05:11:02.6438169Z 
+2026-12-28T05:11:02.6467764Z Service restarts being deferred:
+2026-12-28T05:11:02.6468223Z  systemctl restart hosted-compute-agent.service
+2026-12-28T05:11:02.6468517Z 
+2026-12-28T05:11:02.6468637Z No containers need to be restarted.
+2026-12-28T05:11:02.6468858Z 
+2026-12-28T05:11:02.6468999Z No user sessions are running outdated binaries.
+2026-12-28T05:11:02.6469267Z 
+2026-12-28T05:11:02.6469513Z No VM guests are running outdated hypervisor (qemu) binaries on this host.
+2026-12-28T05:11:03.4694497Z ##[group]Run mkdir -p ./build ./bin
+2026-12-28T05:11:03.4694781Z [36;1mmkdir -p ./build ./bin[0m
+2026-12-28T05:11:03.4695202Z [36;1mgcc -Wall -Wextra -O2 -o ./build/mirror mirror.c -lcurl -lcjson[0m
+2026-12-28T05:11:03.4695550Z [36;1mln -sf "$(pwd)/build/mirror" "$(pwd)/bin/github"[0m
+2026-12-28T05:11:03.4695836Z [36;1mln -sf "$(pwd)/build/mirror" "$(pwd)/bin/push"[0m
+2026-12-28T05:11:03.4696099Z [36;1mln -sf "$(pwd)/build/mirror" "$(pwd)/bin/mirror"[0m
+2026-12-28T05:11:03.4696503Z [36;1mecho "$(pwd)/bin" >> "$GITHUB_PATH"[0m
+2026-12-28T05:11:03.4730533Z shell: /usr/bin/bash -e {0}
+2026-12-28T05:11:03.4730737Z ##[endgroup]
+2026-12-28T05:11:04.7510809Z ##[group]Run mirror
+2026-12-28T05:11:04.7511026Z [36;1mmirror[0m
+2026-12-28T05:11:04.7545423Z shell: /usr/bin/bash -e {0}
+2026-12-28T05:11:04.7545632Z env:
+2026-12-28T05:11:04.7546343Z   GH_PAT: ***
+2026-12-28T05:11:04.7546594Z ##[endgroup]
+2026-12-28T05:11:04.7629770Z ==> Running mirrors/Portfolio.sh
+2026-12-28T05:11:05.1332239Z Repository jelius-sama/Portfolio already exists on GitHub.
+2026-12-28T05:11:05.1402410Z Cloning into bare repository '/tmp/mirror-uSm5Pc/Portfolio.git'...
+2026-12-28T05:11:11.1860657Z Fetching all references...
+2026-12-28T05:11:11.1860945Z 1 object found, done.
+2026-12-28T05:11:11.4640975Z Everything up-to-date
+2026-12-28T05:11:12.0271592Z Description and homepage synced!
+2026-12-28T05:11:12.9166086Z Release v1.0.0 metadata up to date.
+2026-12-28T05:11:12.9166602Z Release v1.2.1 metadata up to date.
+2026-12-28T05:11:12.9166884Z Release v3.0.3 metadata up to date.
+2026-12-28T05:11:12.9167181Z Release v3.0.10 metadata up to date.
+2026-12-28T05:11:12.9167697Z   Asset 'portfolio-3.0.10.tar.gz' already up to date (8172882 bytes).
+2026-12-28T05:11:12.9168112Z Release v3.0.11 metadata up to date.
+2026-12-28T05:11:12.9168481Z   Asset 'portfolio-3.0.11.tar.gz' already up to date (8173312 bytes).
+2026-12-28T05:11:12.9168864Z Release v3.0.12 metadata up to date.
+2026-12-28T05:11:12.9171534Z   Asset 'portfolio-3.0.12.tar.gz' already up to date (8206023 bytes).
+2026-12-28T05:11:12.9172012Z Releases synced (6 checked)!
+2026-12-28T05:11:12.9186497Z ==> Finished mirrors/Portfolio.sh
+2026-12-28T05:11:12.9186825Z ==> Running mirrors/SelfAuth.sh
+2026-12-28T05:11:13.2190125Z Repository jelius-sama/SelfAuth already exists on GitHub.
+2026-12-28T05:11:13.2256200Z Cloning into bare repository '/tmp/mirror-UZPGOs/SelfAuth.git'...
+2026-12-28T05:11:15.8723710Z Fetching all references...
+2026-12-28T05:11:16.1245603Z Everything up-to-date
+2026-12-28T05:11:16.7882982Z Description and homepage synced!
+2026-12-28T05:11:17.3769626Z Release v2.0.0 metadata up to date.
+2026-12-28T05:11:17.3770002Z   Asset 'SelfAuth' already up to date (18071456 bytes).
+2026-12-28T05:11:17.3770279Z Release v2.0.1 metadata up to date.
+2026-12-28T05:11:17.3770521Z   Asset 'SelfAuth' already up to date (18055064 bytes).
+2026-12-28T05:11:17.3770764Z Release v2.1.0 metadata up to date.
+2026-12-28T05:11:17.3770992Z   Asset 'SelfAuth' already up to date (18059160 bytes).
+2026-12-28T05:11:17.3771231Z Release v2.2.0 metadata up to date.
+2026-12-28T05:11:17.3774982Z   Asset 'SelfAuth' already up to date (18063256 bytes).
+2026-12-28T05:11:17.3775324Z Releases synced (4 checked)!
+2026-12-28T05:11:17.3788009Z ==> Finished mirrors/SelfAuth.sh
+2026-12-28T05:11:17.3788295Z ==> Running mirrors/Zaimu.sh
+2026-12-28T05:11:17.7398391Z Repository jelius-sama/Zaimu already exists on GitHub.
+2026-12-28T05:11:17.7465691Z Cloning into bare repository '/tmp/mirror-ihO9Sq/Zaimu.git'...
+2026-12-28T05:11:21.0429067Z Fetching all references...
+2026-12-28T05:11:21.0429461Z 2 objects found, done.
+2026-12-28T05:11:26.8797297Z Uploading LFS objects: 100% (1/1), 1.0 MB | 0 B/s, done.
+2026-12-28T05:11:27.1907526Z Everything up-to-date
+2026-12-28T05:11:28.1162511Z Description and homepage synced!
+2026-12-28T05:11:28.6194502Z Release v2.0.0 metadata up to date.
+2026-12-28T05:11:28.6194937Z   Asset 'Zaimu' already up to date (11517272 bytes).
+2026-12-28T05:11:28.6195325Z Release v2.0.1 metadata up to date.
+2026-12-28T05:11:28.6195674Z   Asset 'Zaimu' already up to date (12836040 bytes).
+2026-12-28T05:11:28.6196046Z Release v2.0.2 metadata up to date.
+2026-12-28T05:11:28.6196983Z   Asset 'Zaimu' already up to date (12836040 bytes).
+2026-12-28T05:11:28.6197364Z Release v2.1.0 metadata up to date.
+2026-12-28T05:11:28.6197710Z   Asset 'Zaimu' already up to date (12979392 bytes).
+2026-12-28T05:11:28.6198073Z Release v2.1.1 metadata up to date.
+2026-12-28T05:11:28.6201232Z   Asset 'Zaimu' already up to date (12979392 bytes).
+2026-12-28T05:11:28.6201510Z Releases synced (5 checked)!
+2026-12-28T05:11:28.6214310Z ==> Finished mirrors/Zaimu.sh
+2026-12-28T05:11:28.9583797Z ==> Running mirrors/anifetch.sh
+2026-12-28T05:11:28.9584269Z Repository jelius-sama/anifetch already exists on GitHub.
+2026-12-28T05:11:28.9648731Z Cloning into bare repository '/tmp/mirror-Tx7pnu/anifetch.git'...
+2026-12-28T05:11:31.7965937Z Fetching all references...
+2026-12-28T05:11:32.0300216Z Everything up-to-date
+2026-12-28T05:11:32.7060947Z Description and homepage synced!
+2026-12-28T05:11:33.2239117Z Release v1.0.0 metadata up to date.
+2026-12-28T05:11:33.2239537Z Releases synced (1 checked)!
+2026-12-28T05:11:33.2251356Z ==> Finished mirrors/anifetch.sh
+2026-12-28T05:11:33.2251695Z ==> Running mirrors/anime-rename.sh
+2026-12-28T05:11:33.5798882Z Repository jelius-sama/anime-rename already exists on GitHub.
+2026-12-28T05:11:33.5864123Z Cloning into bare repository '/tmp/mirror-7DXPIN/anime-rename.git'...
+2026-12-28T05:11:34.8943969Z Fetching all references...
+2026-12-28T05:11:35.1170605Z Everything up-to-date
+2026-12-28T05:11:35.7511607Z Description and homepage synced!
+2026-12-28T05:11:36.2549549Z Release v1.0.0 metadata up to date.
+2026-12-28T05:11:36.2549931Z Release v1.1.0 metadata up to date.
+2026-12-28T05:11:36.2550224Z Releases synced (2 checked)!
+2026-12-28T05:11:36.2564002Z ==> Finished mirrors/anime-rename.sh
+2026-12-28T05:11:36.2564458Z ==> Running mirrors/brightd.sh
+2026-12-28T05:11:36.5846833Z Repository jelius-sama/brightd already exists on GitHub.
+2026-12-28T05:11:36.5913237Z Cloning into bare repository '/tmp/mirror-KVTqjN/brightd.git'...
+2026-12-28T05:11:37.6213285Z Fetching all references...
+2026-12-28T05:11:37.8811013Z Everything up-to-date
+2026-12-28T05:11:38.3742560Z Description and homepage synced!
+2026-12-28T05:11:38.6262948Z No releases found on source.
+2026-12-28T05:11:38.6274818Z ==> Finished mirrors/brightd.sh
+2026-12-28T05:11:38.6275138Z ==> Running mirrors/hmmft.sh
+2026-12-28T05:11:38.9938261Z Repository jelius-sama/hmmft already exists on GitHub.
+2026-12-28T05:11:39.0004321Z Cloning into bare repository '/tmp/mirror-VN3IJV/hmmft.git'...
+2026-12-28T05:11:40.9963825Z Fetching all references...
+2026-12-28T05:11:41.2348877Z Everything up-to-date
+2026-12-28T05:11:41.8305140Z Description and homepage synced!
+2026-12-28T05:11:42.0889615Z No releases found on source.
+2026-12-28T05:11:42.0902311Z ==> Finished mirrors/hmmft.sh
+2026-12-28T05:11:42.0902640Z ==> Running mirrors/infra-project.sh
+2026-12-28T05:11:42.3888147Z Repository jelius-sama/infra-project already exists on GitHub.
+2026-12-28T05:11:42.3955064Z Cloning into bare repository '/tmp/mirror-1NPe4i/infra-project.git'...
+2026-12-28T05:11:43.9751063Z Fetching all references...
+2026-12-28T05:11:44.2045309Z Everything up-to-date
+2026-12-28T05:11:44.7592558Z Description and homepage synced!
+2026-12-28T05:11:45.0516882Z No releases found on source.
+2026-12-28T05:11:45.0529408Z ==> Finished mirrors/infra-project.sh
+2026-12-28T05:11:45.0529761Z ==> Running mirrors/jellium.sh
+2026-12-28T05:11:45.3857432Z Repository jelius-sama/jellium already exists on GitHub.
+2026-12-28T05:11:45.3924518Z Cloning into bare repository '/tmp/mirror-2dNLQH/jellium.git'...
+2026-12-28T05:11:49.4502490Z Fetching all references...
+2026-12-28T05:11:49.4502983Z 10 objects found, done.
+2026-12-28T05:12:16.6629552Z Uploading LFS objects: 100% (10/10), 11 MB | 0 B/s, done.
+2026-12-28T05:12:18.1253358Z remote: 
+2026-12-28T05:12:18.1253866Z remote: Create a pull request for 'ci/add-riscv64' on GitHub by visiting:        
+2026-12-28T05:12:18.1254586Z remote:      https://github.com/jelius-sama/jellium/pull/new/ci/add-riscv64        
+2026-12-28T05:12:18.1255528Z remote: 
+2026-12-28T05:12:18.1260889Z To https://github.com/jelius-sama/jellium.git
+2026-12-28T05:12:18.1261333Z  * [new branch]      ci/add-riscv64 -> ci/add-riscv64
+2026-12-28T05:12:18.7278582Z Description and homepage synced!
+2026-12-28T05:12:19.4560168Z Release v0.1.0 metadata up to date.
+2026-12-28T05:12:19.4560619Z   Asset 'SHA256SUMS.txt' already up to date (304 bytes).
+2026-12-28T05:12:19.4561194Z   Asset 'jellium-v0.1.0-linux-aarch64.tar.gz' already up to date (19315610 bytes).
+2026-12-28T05:12:19.4563100Z   Asset 'jellium-v0.1.0-linux-amd64.tar.gz' already up to date (20147519 bytes).
+2026-12-28T05:12:19.4563769Z   Asset 'jellium-v0.1.0-linux-ppc64le.tar.gz' already up to date (23168634 bytes).
+2026-12-28T05:12:19.4564313Z Release v0.2.0 metadata up to date.
+2026-12-28T05:12:19.4564659Z   Asset 'SHA256SUMS.txt' already up to date (304 bytes).
+2026-12-28T05:12:19.4565175Z   Asset 'jellium-v0.2.0-linux-aarch64.tar.gz' already up to date (19918194 bytes).
+2026-12-28T05:12:19.4565756Z   Asset 'jellium-v0.2.0-linux-amd64.tar.gz' already up to date (20784139 bytes).
+2026-12-28T05:12:19.4566513Z   Asset 'jellium-v0.2.0-linux-ppc64le.tar.gz' already up to date (23815074 bytes).
+2026-12-28T05:12:19.4567002Z Releases synced (2 checked)!
+2026-12-28T05:12:19.4580411Z ==> Finished mirrors/jellium.sh
+2026-12-28T05:12:19.4580839Z ==> Running mirrors/kazuctl.sh
+2026-12-28T05:12:19.8923220Z Repository jelius-sama/kazuctl already exists on GitHub.
+2026-12-28T05:12:19.8991973Z Cloning into bare repository '/tmp/mirror-HyoaMT/kazuctl.git'...
+2026-12-28T05:12:21.3301462Z Fetching all references...
+2026-12-28T05:12:21.3301742Z 1 object found, done.
+2026-12-28T05:12:21.5554186Z Everything up-to-date
+2026-12-28T05:12:22.1152051Z Description and homepage synced!
+2026-12-28T05:12:22.3617059Z No releases found on source.
+2026-12-28T05:12:22.3629151Z ==> Finished mirrors/kazuctl.sh
+2026-12-28T05:12:22.3629510Z ==> Running mirrors/libcutil.sh
+2026-12-28T05:12:22.7273302Z Repository jelius-sama/libcutil already exists on GitHub.
+2026-12-28T05:12:22.7339731Z Cloning into bare repository '/tmp/mirror-FVKNYE/libcutil.git'...
+2026-12-28T05:12:23.9778206Z Fetching all references...
+2026-12-28T05:12:24.2117386Z Everything up-to-date
+2026-12-28T05:12:24.7257544Z Description and homepage synced!
+2026-12-28T05:12:24.9820965Z No releases found on source.
+2026-12-28T05:12:24.9833891Z ==> Finished mirrors/libcutil.sh
+2026-12-28T05:12:24.9834257Z ==> Running mirrors/libmailer.sh
+2026-12-28T05:12:25.3072057Z Repository jelius-sama/libmailer already exists on GitHub.
+2026-12-28T05:12:25.3140763Z Cloning into bare repository '/tmp/mirror-M6oSgg/libmailer.git'...
+2026-12-28T05:12:27.6691692Z Fetching all references...
+2026-12-28T05:12:27.8964985Z Everything up-to-date
+2026-12-28T05:12:28.4359708Z Description and homepage synced!
+2026-12-28T05:12:28.9664140Z Release v0.1.0-beta metadata up to date.
+2026-12-28T05:12:28.9664822Z Release v0.2.0-beta metadata up to date.
+2026-12-28T05:12:28.9665329Z Release v1.0.0 metadata up to date.
+2026-12-28T05:12:28.9665720Z Release v1.1.0 metadata up to date.
+2026-12-28T05:12:28.9666042Z Release v1.2.0 metadata up to date.
+2026-12-28T05:12:28.9666488Z Releases synced (5 checked)!
+2026-12-28T05:12:28.9676411Z ==> Finished mirrors/libmailer.sh
+2026-12-28T05:12:28.9676751Z ==> Running mirrors/mail.sh
+2026-12-28T05:12:29.3124697Z Repository jelius-sama/mail already exists on GitHub.
+2026-12-28T05:12:29.3192380Z Cloning into bare repository '/tmp/mirror-6bi2J8/mail.git'...
+2026-12-28T05:12:32.0946401Z Fetching all references...
+2026-12-28T05:12:32.3276773Z Everything up-to-date
+2026-12-28T05:12:32.8701368Z Description and homepage synced!
+2026-12-28T05:12:33.1125644Z No releases found on source.
+2026-12-28T05:12:33.1138046Z ==> Finished mirrors/mail.sh
+2026-12-28T05:12:33.1138386Z ==> Running mirrors/mailer.sh
+2026-12-28T05:12:33.4709635Z Repository jelius-sama/mailer already exists on GitHub.
+2026-12-28T05:12:33.4776480Z Cloning into bare repository '/tmp/mirror-JVQBOO/mailer.git'...
+2026-12-28T05:12:35.9368229Z Fetching all references...
+2026-12-28T05:12:36.2364273Z Everything up-to-date
+2026-12-28T05:12:36.8278870Z Description and homepage synced!
+2026-12-28T05:12:37.3058730Z Release v1.0.0 metadata up to date.
+2026-12-28T05:12:37.3059162Z Release v1.1.1 metadata up to date.
+2026-12-28T05:12:37.3059500Z Release v2.0.0 metadata up to date.
+2026-12-28T05:12:37.3059818Z Release v2.1.0 metadata up to date.
+2026-12-28T05:12:37.3060134Z Releases synced (4 checked)!
+2026-12-28T05:12:37.3071408Z ==> Finished mirrors/mailer.sh
+2026-12-28T05:12:37.3072162Z ==> Running mirrors/nhdl.sh
+2026-12-28T05:12:37.5810384Z Repository jelius-sama/nhdl already exists on GitHub.
+2026-12-28T05:12:37.5876921Z Cloning into bare repository '/tmp/mirror-t1NGWP/nhdl.git'...
+2026-12-28T05:12:39.6940157Z Fetching all references...
+2026-12-28T05:12:39.9279637Z Everything up-to-date
+2026-12-28T05:12:40.4459733Z Description and homepage synced!
+2026-12-28T05:12:40.7095278Z No releases found on source.
+2026-12-28T05:12:40.7108019Z ==> Finished mirrors/nhdl.sh
+2026-12-28T05:12:40.7108388Z ==> Running mirrors/nvim-desktop-handler.sh
+2026-12-28T05:12:41.0412221Z Repository jelius-sama/nvim-desktop-handler already exists on GitHub.
+2026-12-28T05:12:41.0479352Z Cloning into bare repository '/tmp/mirror-mQ0IKI/nvim-desktop-handler.git'...
+2026-12-28T05:12:41.7972134Z Ignoring global include / exclude paths to fulfil --all
+2026-12-28T05:12:41.8013420Z Fetching all references...
+2026-12-28T05:12:41.8013747Z 4 objects found, done.
+2026-12-28T05:12:51.2740861Z Everything up-to-date
+2026-12-28T05:12:51.9674206Z Description and homepage synced!
+2026-12-28T05:12:52.2547168Z No releases found on source.
+2026-12-28T05:12:52.2559076Z ==> Finished mirrors/nvim-desktop-handler.sh
+2026-12-28T05:12:52.2659420Z Post job cleanup.
+2026-12-28T05:12:52.3363209Z [command]/usr/bin/git version
+2026-12-28T05:12:52.3399040Z git version 2.56.1
+2026-12-28T05:12:52.3430869Z Temporarily overriding HOME='/home/runner/work/_temp/77307812-2645-4374-94fe-e0a0b620f8b0' before making global git config changes
+2026-12-28T05:12:52.3431886Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-28T05:12:52.3435169Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/mirror/mirror
+2026-12-28T05:12:52.3468266Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-28T05:12:52.3500728Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-28T05:12:52.3774798Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-28T05:12:52.3792429Z http.https://github.com/.extraheader
+2026-12-28T05:12:52.3801622Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-28T05:12:52.3838337Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-28T05:12:52.4121712Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-28T05:12:52.4160873Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-28T05:12:52.4510156Z Cleaning up orphan processes
